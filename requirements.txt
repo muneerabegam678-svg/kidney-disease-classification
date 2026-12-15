@@ -1,0 +1,6 @@
+
+tensorflow
+numpy
+pillow
+gradio
+h5py
