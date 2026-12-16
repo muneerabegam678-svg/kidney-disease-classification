@@ -1,6 +1,8 @@
+streamlit
+tensorflow
+numpy
+pillow
+huggingface_hub
 faiss-cpu
 groq
-pypdf
 sentence-transformers
-numpy
-gradio
