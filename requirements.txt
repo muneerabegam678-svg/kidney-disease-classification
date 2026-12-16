@@ -1,8 +1,11 @@
+
 streamlit
-tensorflow
-numpy
+tensorflow==2.15.1
+numpy<2
 pillow
 huggingface_hub
-faiss-cpu
+faiss-cpu==1.8.0.post1
 groq
 sentence-transformers
+reportlab
+pypdf
