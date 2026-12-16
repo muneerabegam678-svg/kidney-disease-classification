@@ -1,5 +1,6 @@
+
 streamlit
-tensorflow==2.15.1
+tensorflow==2.16.2
 numpy<2
 pillow
 huggingface_hub
