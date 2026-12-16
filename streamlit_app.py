@@ -2204,32 +2204,32 @@ def main():
 
     # Footer
 
-    st.divider()
+  
+    # FOOTER
 
-    st.markdown("""
-    <div style="
-        text-align:center;
-        padding:20px;
-    ">
-
-        <h3 style="color:#40DCC5;">
-            🩺 KidneyCare AI
-        </h3>
-
-        <p>
-            Sethu Institute of Technology
-        </p>
-
-        <p>
-            Department of Artificial Intelligence and Data Science
-        </p>
-
-        <small>
-            Educational Prototype – Not a Medical Diagnosis
-        </small>
-
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown(
+        """
+        <div style="
+            text-align:center;
+            padding:20px;
+            color:#A8C4D8;
+        ">
+            <h3 style="color:#40DCC5;">
+                🩺 KidneyCare AI
+            </h3>
+            <p>Sethu Institute of Technology</p>
+            <p>
+                Department of Artificial Intelligence
+                and Data Science
+            </p>
+            <small>
+                Educational Prototype -
+                Not a Medical Diagnosis
+            </small>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
 
 # =====================================================
