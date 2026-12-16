@@ -9,11 +9,20 @@ from supabase import create_client
 # ==========================================
 
 def get_supabase():
-    try:
-        url = st.secrets["SUPABASE_URL"]
-        key = st.secrets["SUPABASE_KEY"]
 
-        return create_client(url, key)
+    try:
+        # Reuse the same client during this user's session
+        if "supabase_client" not in st.session_state:
+
+            url = st.secrets["SUPABASE_URL"]
+            key = st.secrets["SUPABASE_KEY"]
+
+            st.session_state.supabase_client = create_client(
+                url,
+                key
+            )
+
+        return st.session_state.supabase_client
 
     except Exception as e:
         raise RuntimeError(
@@ -55,6 +64,21 @@ def login_patient(email, password):
         "password": password
     })
 
+    # Confirm that an authenticated session exists
+    if response.session:
+        client.auth.set_session(
+            response.session.access_token,
+            response.session.refresh_token
+        )
+
+        st.session_state["patient_user_id"] = (
+            response.user.id
+        )
+
+        st.session_state["patient_email"] = (
+            response.user.email
+        )
+
     return response
 
 
@@ -62,16 +86,27 @@ def login_patient(email, password):
 # LOGOUT
 # ==========================================
 
-def logout_patient(client):
+def logout_patient(client=None):
 
-    client.auth.sign_out()
+    if client is None:
+        client = get_supabase()
+
+    try:
+        client.auth.sign_out()
+    finally:
+        st.session_state.pop("patient_user_id", None)
+        st.session_state.pop("patient_email", None)
+        st.session_state.pop("supabase_client", None)
 
 
 # ==========================================
 # GET LOGGED-IN USER
 # ==========================================
 
-def get_current_user(client):
+def get_current_user(client=None):
+
+    if client is None:
+        client = get_supabase()
 
     response = client.auth.get_user()
 
