@@ -1,13 +1,16 @@
 
 import streamlit as st
+
 from database import (
     get_supabase,
     register_patient,
-    login_patient,
+    login_patient
 )
 
 
 def render_auth():
+
+    # ---------- INSTITUTE BRANDING ----------
 
     st.markdown("""
     <style>
@@ -21,8 +24,10 @@ def render_auth():
         text-align: center;
         color: #A9C2D8;
         font-size: 16px;
+        line-height: 1.8;
     }
     </style>
+
     <div class="auth-title">🩺 KIDNEYCARE AI</div>
     <div class="auth-subtitle">
         Sethu Institute of Technology<br>
@@ -32,21 +37,34 @@ def render_auth():
 
     st.divider()
 
-    if "supabase_client" not in st.session_state:
-        st.session_state.supabase_client = get_supabase()
+    # ---------- SUPABASE CONNECTION ----------
 
-    client = st.session_state.supabase_client
+    try:
+        if "supabase_client" not in st.session_state:
+            st.session_state.supabase_client = get_supabase()
 
-    if "user_id" in st.session_state:
+        client = st.session_state.supabase_client
+
+    except Exception as e:
+        st.error(f"Database connection failed: {e}")
+        return False
+
+    # ---------- EXISTING LOGIN SESSION ----------
+
+    if st.session_state.get("user_id"):
         return True
 
     st.markdown("## 👋 Welcome, Patient")
-    st.write("Register or login to continue.")
+    st.write("Create your patient account or login.")
 
     tab1, tab2 = st.tabs([
         "📝 Patient Registration",
         "🔐 Patient Login"
     ])
+
+    # ==========================================
+    # REGISTRATION
+    # ==========================================
 
     with tab1:
 
@@ -74,10 +92,7 @@ def render_auth():
             key="reg_confirm"
         )
 
-        if st.button(
-            "Create Account",
-            use_container_width=True
-        ):
+        if st.button("Create Account", use_container_width=True):
 
             if not name.strip() or not email.strip():
                 st.error("Please enter your name and email.")
@@ -96,75 +111,91 @@ def render_auth():
                         name.strip()
                     )
 
-                    if result.session:
-                        st.session_state.supabase_client = client
+                    if result.user is None:
+                        st.error("Registration failed. Please try again.")
+
+                    elif result.session is not None:
+
                         st.session_state.user_id = str(
                             result.user.id
                         )
+
                         st.session_state.patient_name = name.strip()
+
                         st.success("Account created successfully!")
                         st.rerun()
 
                     else:
                         st.success(
-                            "Registration submitted. "
-                            "Check your email and confirm your account, "
-                            "then use Patient Login."
+                            "Registration submitted successfully. "
+                            "Please confirm your email and then login."
                         )
 
                 except Exception as e:
                     st.error(f"Registration failed: {e}")
 
+    # ==========================================
+    # LOGIN
+    # ==========================================
+
     with tab2:
 
         st.subheader("Patient Login")
 
-        email = st.text_input(
+        login_email = st.text_input(
             "Registered Email",
             key="login_email"
         )
 
-        password = st.text_input(
+        login_password = st.text_input(
             "Password",
             type="password",
             key="login_password"
         )
 
-        if st.button(
-            "Login",
-            use_container_width=True
-        ):
+        if st.button("Login", use_container_width=True):
 
-            try:
-                result = login_patient(
-                    email.strip(),
-                    password
-                )
+            if not login_email.strip() or not login_password:
+                st.error("Enter your email and password.")
 
-                if result.user:
-                    st.session_state.supabase_client = client
-                    st.session_state.user_id = str(
-                        result.user.id
+            else:
+                try:
+                    result = login_patient(
+                        login_email.strip(),
+                        login_password
                     )
-                    st.session_state.patient_name = (
-                        result.user.user_metadata.get(
-                            "full_name", "Patient"
+
+                    if result.user is None:
+                        st.error("Login failed. Please check your details.")
+
+                    else:
+                        st.session_state.user_id = str(
+                            result.user.id
                         )
-                    )
 
-                    st.success("Login successful!")
-                    st.rerun()
+                        metadata = result.user.user_metadata or {}
 
-            except Exception as e:
-                st.error(f"Login failed: {e}")
+                        st.session_state.patient_name = (
+                            metadata.get("full_name", "Patient")
+                        )
+
+                        st.success("Login successful!")
+                        st.rerun()
+
+                except Exception as e:
+                    st.error(f"Login failed: {e}")
 
     st.info(
         "Your account is for accessing your own patient records. "
-        "Do not use another person's account."
+        "Keep your password private."
     )
 
     return False
 
+
+# ==========================================
+# LOGOUT
+# ==========================================
 
 def logout_ui():
 
