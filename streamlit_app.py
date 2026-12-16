@@ -423,6 +423,7 @@ def get_scan_records():
 # 9. APPOINTMENT DATABASE
 # =====================================================
 
+
 def save_appointment(
     hospital,
     doctor,
@@ -434,7 +435,7 @@ def save_appointment(
 
     data = {
         "user_id": st.session_state.user_id,
-        "hospital": hospital,
+        "hospital_name": hospital,
         "doctor": doctor,
         "appointment_date": str(appointment_date),
         "reason": reason,
@@ -445,6 +446,22 @@ def save_appointment(
     client.table("appointment_requests").insert(
         data
     ).execute()
+
+
+def get_appointments():
+
+    client = get_supabase()
+
+    result = (
+        client.table("appointment_requests")
+        .select("*")
+        .eq("user_id", st.session_state.user_id)
+        .order("created_at", desc=True)
+        .execute()
+    )
+
+    return result.data or []
+
 
 
 def get_appointments():
@@ -1434,6 +1451,7 @@ def render_hospital_directory():
 # 25. APPOINTMENT DATABASE
 # =====================================================
 
+
 def render_appointments():
 
     st.title("📅 My Appointments")
@@ -1492,6 +1510,8 @@ def render_appointments():
                     "Appointment request submitted. Status: Pending."
                 )
 
+                st.rerun()
+
             except Exception as e:
 
                 st.error(
@@ -1514,7 +1534,7 @@ def render_appointments():
 
                     st.write(
                         "**Hospital:** "
-                        + str(appointment.get("hospital", ""))
+                        + str(appointment.get("hospital_name", ""))
                     )
 
                     st.write(
@@ -1525,6 +1545,11 @@ def render_appointments():
                     st.write(
                         "**Date:** "
                         + str(appointment.get("appointment_date", ""))
+                    )
+
+                    st.write(
+                        "**Reason:** "
+                        + str(appointment.get("reason", ""))
                     )
 
                     st.write(
@@ -1539,6 +1564,7 @@ def render_appointments():
     except Exception as e:
 
         st.error(f"Unable to load appointments: {e}")
+
 
 
 # =====================================================
