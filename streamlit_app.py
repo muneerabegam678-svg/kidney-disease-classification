@@ -4,6 +4,9 @@ import io
 import uuid
 import pickle
 import datetime
+import smtplib
+from email.message import EmailMessage
+
 import numpy as np
 import streamlit as st
 import tensorflow as tf
@@ -175,9 +178,7 @@ def login_patient(email, password):
     })
 
     if not result.user or not result.session:
-        raise ValueError(
-            "Login failed. Please verify your account."
-        )
+        raise ValueError("Login failed. Please verify your account.")
 
     st.session_state.user_id = str(result.user.id)
 
@@ -220,106 +221,120 @@ def render_auth():
     st.markdown("""
     <div class="hero">
         <h1>🩺 KIDNEYCARE AI</h1>
-        <p>AI-powered Kidney Health Support System</p>
+        <h3>Sethu Institute of Technology</h3>
+        <p>Department of Artificial Intelligence and Data Science</p>
+        <p>Intelligent Kidney Health Education & Image Analysis</p>
     </div>
     """, unsafe_allow_html=True)
 
-    login_tab, register_tab = st.tabs([
-        "Login",
-        "Create Account"
+    st.header("👋 Welcome, Patient")
+
+    tab1, tab2 = st.tabs([
+        "📝 Create Account",
+        "🔐 Patient Login"
     ])
 
-    with login_tab:
-
-        st.subheader("Patient Login")
-
-        email = st.text_input(
-            "Email Address",
-            key="login_email"
-        )
-
-        password = st.text_input(
-            "Password",
-            type="password",
-            key="login_password"
-        )
-
-        if st.button("Login", use_container_width=True):
-
-            if not email or not password:
-                st.warning("Enter email and password.")
-
-            else:
-                try:
-                    login_patient(email, password)
-                    st.success("Login successful!")
-                    st.rerun()
-
-                except Exception as e:
-                    st.error(f"Login error: {e}")
-
-    with register_tab:
+    with tab1:
 
         st.subheader("Create Patient Account")
 
-        full_name = st.text_input(
-            "Full Name",
-            key="register_name"
-        )
+        with st.form("registration_form"):
 
-        email = st.text_input(
-            "Email Address",
-            key="register_email"
-        )
+            name = st.text_input("Patient Full Name")
+            email = st.text_input("Email Address")
+            password = st.text_input(
+                "Create Password",
+                type="password"
+            )
+            confirm = st.text_input(
+                "Confirm Password",
+                type="password"
+            )
 
-        password = st.text_input(
-            "Create Password",
-            type="password",
-            key="register_password"
-        )
+            submitted = st.form_submit_button(
+                "Create Account",
+                use_container_width=True
+            )
 
-        confirm_password = st.text_input(
-            "Confirm Password",
-            type="password"
-        )
+        if submitted:
 
-        if st.button(
-            "Register",
-            use_container_width=True
-        ):
+            if not name.strip() or not email.strip():
+                st.error("Enter your name and email.")
 
-            if not full_name or not email or not password:
-                st.warning("Please fill all fields.")
+            elif len(password) < 8:
+                st.error("Password must contain at least 8 characters.")
 
-            elif password != confirm_password:
+            elif password != confirm:
                 st.error("Passwords do not match.")
 
-            elif len(password) < 6:
-                st.error(
-                    "Password must contain at least 6 characters."
-                )
-
             else:
+
                 try:
+
                     result = register_patient(
-                        email,
+                        email.strip(),
                         password,
-                        full_name
+                        name.strip()
                     )
 
-                    if result.session:
-                        login_patient(email, password)
-                        st.success("Account created!")
+                    if result.session and result.user:
+
+                        st.session_state.user_id = str(
+                            result.user.id
+                        )
+
+                        st.session_state.patient_name = name.strip()
+
+                        st.success("Account created successfully!")
                         st.rerun()
+
                     else:
+
                         st.success(
-                            "Registration successful. "
-                            "Please confirm your email, then login."
+                            "Registration submitted. "
+                            "Check your email and confirm your account, "
+                            "then login."
                         )
 
                 except Exception as e:
                     st.error(f"Registration error: {e}")
 
+    with tab2:
+
+        st.subheader("Patient Login")
+
+        with st.form("login_form"):
+
+            email = st.text_input("Registered Email")
+            password = st.text_input(
+                "Password",
+                type="password"
+            )
+
+            submitted = st.form_submit_button(
+                "Login",
+                use_container_width=True
+            )
+
+        if submitted:
+
+            try:
+
+                login_patient(
+                    email.strip(),
+                    password
+                )
+
+                st.success("Login successful!")
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"Login error: {e}")
+
+    st.info(
+        "Use your own patient account. "
+        "Your medical information should remain private."
+    )
 
 # =====================================================
 # 7. PATIENT PROFILE DATABASE
@@ -350,9 +365,7 @@ def save_patient_profile(profile_data):
     existing = get_patient_profile()
 
     profile_data["user_id"] = st.session_state.user_id
-    profile_data["updated_at"] = (
-        datetime.datetime.now().isoformat()
-    )
+    profile_data["updated_at"] = datetime.datetime.now().isoformat()
 
     if existing:
 
@@ -374,11 +387,7 @@ def save_patient_profile(profile_data):
 # 8. SCAN RECORD DATABASE
 # =====================================================
 
-def save_scan_record(
-    filename,
-    prediction,
-    confidence
-):
+def save_scan_record(filename, prediction, confidence):
 
     client = get_supabase()
 
@@ -452,6 +461,7 @@ def get_appointments():
 
     return result.data or []
 
+
 # =====================================================
 # 10. LOAD KIDNEY AI MODEL
 # =====================================================
@@ -516,6 +526,11 @@ def predict_kidney_image(image):
 
     scores = predictions[0]
 
+    if len(scores) != len(CLASS_NAMES):
+        raise ValueError(
+            "Model output does not match the four class names."
+        )
+
     predicted_index = int(np.argmax(scores))
 
     predicted_class = CLASS_NAMES[predicted_index]
@@ -534,17 +549,17 @@ def render_kidney_scan():
     st.title("🧠 Kidney Scan AI")
 
     st.write(
-        "Upload a kidney scan image to view the "
-        "AI model's predicted category."
+        "Upload your kidney MRI or CT image "
+        "for AI model classification."
     )
 
     st.warning(
-        "Educational prototype only. This prediction "
-        "is not a medical diagnosis."
+        "This is an educational prototype. "
+        "It cannot provide a medical diagnosis."
     )
 
     uploaded_file = st.file_uploader(
-        "Upload Kidney CT / MRI Image",
+        "Upload Kidney Scan Image",
         type=["jpg", "jpeg", "png"],
         key="kidney_upload"
     )
@@ -566,50 +581,38 @@ def render_kidney_scan():
 
             try:
 
-                with st.spinner(
-                    "Analyzing image..."
-                ):
+                with st.spinner("Analyzing scan..."):
 
                     prediction, confidence, scores = (
                         predict_kidney_image(image)
                     )
 
                 st.session_state.last_prediction = prediction
-
                 st.session_state.last_confidence = confidence
-
                 st.session_state.last_scores = scores.tolist()
-
                 st.session_state.last_filename = uploaded_file.name
 
                 try:
+
                     save_scan_record(
                         uploaded_file.name,
                         prediction,
                         confidence
                     )
 
-                    st.success(
-                        "Scan result saved to patient history."
-                    )
+                    st.success("Scan history saved!")
 
                 except Exception as db_error:
 
                     st.warning(
-                        f"Could not save scan history: {db_error}"
+                        f"Scan result could not be saved: {db_error}"
                     )
 
             except Exception as e:
 
-                st.error(
-                    f"Model prediction failed: {e}"
-                )
+                st.error(f"Prediction failed: {e}")
 
     if "last_prediction" in st.session_state:
-
-        prediction = st.session_state.last_prediction
-
-        confidence = st.session_state.last_confidence
 
         st.divider()
 
@@ -617,27 +620,28 @@ def render_kidney_scan():
 
         st.metric(
             "Predicted Category",
-            prediction
+            st.session_state.last_prediction
         )
 
         st.metric(
-            "Model Confidence",
-            f"{confidence:.2f}%"
+            "Model Score",
+            f"{st.session_state.last_confidence:.2f}%"
         )
 
         st.caption(
-            "Confidence is the model's output score, "
-            "not the probability of having a disease."
+            "Model score is not a confirmed probability "
+            "of disease or a clinical diagnosis."
         )
 
-        st.subheader("Class-wise Model Scores")
+        st.subheader("Class-wise Scores")
 
-        scores = st.session_state.last_scores
-
-        for name, score in zip(CLASS_NAMES, scores):
+        for name, score in zip(
+            CLASS_NAMES,
+            st.session_state.last_scores
+        ):
 
             st.write(
-                f"**{name}** – {score * 100:.2f}%"
+                f"**{name}:** {score * 100:.2f}%"
             )
 
             st.progress(
@@ -645,263 +649,27 @@ def render_kidney_scan():
             )
 
         st.info(
-            "Please consult a qualified medical professional "
-            "for interpretation of your scan."
+            "Please consult a radiologist or qualified doctor "
+            "to interpret your scan."
         )
 
-
 # =====================================================
-# 14. LOAD RAG KNOWLEDGE BASE
-# =====================================================
-
-@st.cache_resource(show_spinner="Loading Kidney Knowledge Base...")
-def load_rag():
-
-    if not os.path.exists(INDEX_PATH):
-
-        raise FileNotFoundError(
-            f"FAISS index not found: {INDEX_PATH}"
-        )
-
-    if not os.path.exists(CHUNKS_PATH):
-
-        raise FileNotFoundError(
-            f"Knowledge chunks not found: {CHUNKS_PATH}"
-        )
-
-    index = faiss.read_index(INDEX_PATH)
-
-    with open(CHUNKS_PATH, "rb") as file:
-
-        chunks = pickle.load(file)
-
-    embedding_model = SentenceTransformer(
-        "sentence-transformers/all-MiniLM-L6-v2"
-    )
-
-    return index, chunks, embedding_model
-
-
-# =====================================================
-# 15. GROQ CLIENT
-# =====================================================
-
-def get_groq_client():
-
-    api_key = st.secrets.get("GROQ_API_KEY")
-
-    if not api_key:
-
-        raise ValueError(
-            "GROQ_API_KEY is missing in Streamlit Secrets."
-        )
-
-    return Groq(api_key=api_key)
-
-
-# =====================================================
-# 16. RETRIEVE KNOWLEDGE
-# =====================================================
-
-def retrieve_kidney_context(question):
-
-    index, chunks, embedding_model = load_rag()
-
-    question_vector = embedding_model.encode(
-        [question],
-        convert_to_numpy=True
-    ).astype("float32")
-
-    distances, indices = index.search(
-        question_vector,
-        4
-    )
-
-    retrieved = []
-
-    for index_number in indices[0]:
-
-        if index_number < 0:
-            continue
-
-        if index_number >= len(chunks):
-            continue
-
-        chunk = chunks[index_number]
-
-        if isinstance(chunk, dict):
-
-            content = (
-                chunk.get("text")
-                or chunk.get("content")
-                or str(chunk)
-            )
-
-        else:
-
-            content = str(chunk)
-
-        retrieved.append(content)
-
-    return "\n\n".join(retrieved)
-
-
-# =====================================================
-# 17. KIDNEY HEALTH AI ASSISTANT
-# =====================================================
-
-def ask_kidney_assistant(question, language):
-
-    context = retrieve_kidney_context(question)
-
-    if not context.strip():
-
-        context = (
-            "No relevant information was retrieved "
-            "from the kidney knowledge base."
-        )
-
-    client = get_groq_client()
-
-    system_prompt = f"""
-You are KidneyCare AI, an educational kidney-health
-information assistant.
-
-Answer in {language}.
-
-Rules:
-1. Use the supplied knowledge context.
-2. Do not invent medical facts.
-3. If the context does not contain the answer,
-   clearly say that the information is unavailable.
-4. Never claim to diagnose a patient.
-5. Never prescribe medicines or dosages.
-6. Encourage professional medical consultation.
-7. Use simple language.
-
-Knowledge context:
-{context}
-"""
-
-    response = client.chat.completions.create(
-
-        model="openai/gpt-oss-120b",
-
-        messages=[
-            {
-                "role": "system",
-                "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": question
-            }
-        ],
-
-        temperature=0.3,
-
-        max_tokens=1000
-    )
-
-    return response.choices[0].message.content
-
-
-# =====================================================
-# 18. AI HEALTH ASSISTANT PAGE
-# =====================================================
-
-def render_health_assistant():
-
-    st.title("🤖 AI Kidney Health Assistant")
-
-    st.write(
-        "Ask questions about kidney health, "
-        "kidney stones, cysts, and general care."
-    )
-
-    language = st.selectbox(
-        "Choose Answer Language",
-        ["English", "Tamil"]
-    )
-
-    if "messages" not in st.session_state:
-
-        st.session_state.messages = []
-
-    for message in st.session_state.messages:
-
-        with st.chat_message(message["role"]):
-
-            st.markdown(message["content"])
-
-    question = st.chat_input(
-        "Ask your kidney health question..."
-    )
-
-    if question:
-
-        st.session_state.messages.append({
-            "role": "user",
-            "content": question
-        })
-
-        with st.chat_message("user"):
-
-            st.markdown(question)
-
-        with st.chat_message("assistant"):
-
-            with st.spinner(
-                "Searching kidney health knowledge..."
-            ):
-
-                try:
-
-                    answer = ask_kidney_assistant(
-                        question,
-                        language
-                    )
-
-                    st.markdown(answer)
-
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": answer
-                    })
-
-                except Exception as e:
-
-                    st.error(
-                        f"Assistant error: {e}"
-                    )
-
-
-# =====================================================
-# 19. CLEAR CHAT
-# =====================================================
-
-def clear_chat():
-
-    st.session_state.messages = []
-
-    st.rerun()
-
-# =====================================================
-# 20. PATIENT PROFILE PAGE
+# 14. PATIENT PROFILE AND MEDICAL HISTORY
 # =====================================================
 
 def render_patient_profile():
 
-    st.title("👤 Patient Profile")
+    st.title("👤 Patient Details & Medical History")
 
-    profile = get_patient_profile()
+    st.write(
+        "Please provide your personal and medical information."
+    )
 
-    if profile is None:
-        profile = {}
+    profile = get_patient_profile() or {}
 
     with st.form("patient_profile_form"):
 
-        st.subheader("Personal Information")
+        st.header("Personal Information")
 
         full_name = st.text_input(
             "Full Name",
@@ -918,43 +686,34 @@ def render_patient_profile():
             value=int(profile.get("age") or 20)
         )
 
+        gender_options = [
+            "Select", "Female", "Male", "Other"
+        ]
+
+        saved_gender = profile.get("gender", "Select")
+
         gender = st.selectbox(
             "Gender",
-            ["Select", "Female", "Male", "Other"],
+            gender_options,
             index=(
-                ["Select", "Female", "Male", "Other"].index(
-                    profile.get("gender", "Select")
-                )
-                if profile.get("gender", "Select")
-                in ["Select", "Female", "Male", "Other"]
-                else 0
+                gender_options.index(saved_gender)
+                if saved_gender in gender_options else 0
             )
         )
 
+        blood_options = [
+            "Select", "A+", "A-", "B+", "B-",
+            "AB+", "AB-", "O+", "O-"
+        ]
+
+        saved_blood = profile.get("blood_group", "Select")
+
         blood_group = st.selectbox(
             "Blood Group",
-            [
-                "Select",
-                "A+",
-                "A-",
-                "B+",
-                "B-",
-                "AB+",
-                "AB-",
-                "O+",
-                "O-"
-            ],
+            blood_options,
             index=(
-                [
-                    "Select", "A+", "A-", "B+", "B-",
-                    "AB+", "AB-", "O+", "O-"
-                ].index(profile.get("blood_group", "Select"))
-                if profile.get("blood_group", "Select")
-                in [
-                    "Select", "A+", "A-", "B+", "B-",
-                    "AB+", "AB-", "O+", "O-"
-                ]
-                else 0
+                blood_options.index(saved_blood)
+                if saved_blood in blood_options else 0
             )
         )
 
@@ -968,18 +727,62 @@ def render_patient_profile():
             value=profile.get("city", "")
         )
 
+        st.divider()
+
+        st.header("Previous Medical History")
+
+        has_diabetes = st.checkbox(
+            "Do you have Diabetes?",
+            value=bool(profile.get("has_diabetes", False))
+        )
+
+        has_blood_pressure = st.checkbox(
+            "Do you have High Blood Pressure?",
+            value=bool(profile.get("has_blood_pressure", False))
+        )
+
+        other_conditions = st.text_area(
+            "Other Existing Diseases",
+            value=profile.get("other_conditions", ""),
+            placeholder="Mention other diagnosed conditions"
+        )
+
+        allergies = st.text_area(
+            "Known Allergies",
+            value=profile.get("allergies", ""),
+            placeholder="Mention any known allergies"
+        )
+
+        previous_treatment = st.text_area(
+            "Previous Surgeries or Treatments",
+            value=profile.get("previous_treatment", "")
+        )
+
         medical_history = st.text_area(
             "Previous Medical History",
             value=profile.get("medical_history", "")
         )
 
+        st.divider()
+
+        st.header("Current Symptoms")
+
         symptoms = st.text_area(
-            "Current Symptoms",
-            value=profile.get("symptoms", "")
+            "Describe Your Current Symptoms",
+            value=profile.get("symptoms", ""),
+            placeholder=(
+                "Example: Back pain, fever, "
+                "pain during urination, blood in urine..."
+            )
+        )
+
+        duration = st.text_input(
+            "How long have you had these symptoms?",
+            value=profile.get("symptom_duration", "")
         )
 
         submitted = st.form_submit_button(
-            "💾 Save Patient Profile",
+            "💾 Save Patient Details",
             use_container_width=True
         )
 
@@ -987,7 +790,7 @@ def render_patient_profile():
 
             if not full_name.strip():
 
-                st.error("Please enter your name.")
+                st.error("Please enter your full name.")
 
             else:
 
@@ -998,8 +801,14 @@ def render_patient_profile():
                     "blood_group": blood_group,
                     "phone": phone,
                     "city": city,
+                    "has_diabetes": has_diabetes,
+                    "has_blood_pressure": has_blood_pressure,
+                    "other_conditions": other_conditions,
+                    "allergies": allergies,
+                    "previous_treatment": previous_treatment,
                     "medical_history": medical_history,
-                    "symptoms": symptoms
+                    "symptoms": symptoms,
+                    "symptom_duration": duration
                 }
 
                 try:
@@ -1007,7 +816,7 @@ def render_patient_profile():
                     save_patient_profile(data)
 
                     st.success(
-                        "Patient profile saved successfully!"
+                        "Patient details and medical history saved!"
                     )
 
                     st.rerun()
@@ -1020,7 +829,7 @@ def render_patient_profile():
 
 
 # =====================================================
-# 21. DASHBOARD PAGE
+# 15. DASHBOARD
 # =====================================================
 
 def render_dashboard():
@@ -1028,12 +837,14 @@ def render_dashboard():
     st.markdown("""
     <div class="hero">
         <h1>🩺 KidneyCare AI Dashboard</h1>
-        <p>Your AI-powered kidney health support system</p>
+        <p>AI-powered Kidney Health Support System</p>
     </div>
     """, unsafe_allow_html=True)
 
     st.subheader(
-        f"Welcome, {st.session_state.get('patient_name', 'Patient')}!"
+        "Welcome, "
+        + st.session_state.get("patient_name", "Patient")
+        + "!"
     )
 
     try:
@@ -1054,7 +865,7 @@ def render_dashboard():
         with col2:
 
             st.metric(
-                "Appointments",
+                "Appointment Requests",
                 len(appointments)
             )
 
@@ -1076,12 +887,13 @@ def render_dashboard():
                 with st.container(border=True):
 
                     st.write(
-                        f"**Prediction:** {record.get('prediction', 'N/A')}"
+                        "**Prediction:** "
+                        + str(record.get("prediction", "N/A"))
                     )
 
                     st.write(
-                        f"**Confidence:** "
-                        f"{float(record.get('confidence', 0)):.2f}%"
+                        "**Model Score:** "
+                        + f"{float(record.get('confidence', 0)):.2f}%"
                     )
 
                     st.caption(
@@ -1091,7 +903,8 @@ def render_dashboard():
         else:
 
             st.info(
-                "No scan records found. Upload a scan in Kidney Scan AI."
+                "No scan history available. "
+                "Upload a scan in Kidney Scan AI."
             )
 
     except Exception as e:
@@ -1108,52 +921,234 @@ def render_dashboard():
 
     with col1:
 
-        if st.button(
-            "🔍 Kidney Scan AI",
-            use_container_width=True
-        ):
+        if st.button("👤 Patient Profile", use_container_width=True):
 
-            st.session_state.page = "Kidney Scan AI"
+            st.session_state.page = "Patient Profile"
             st.rerun()
 
     with col2:
 
-        if st.button(
-            "🤖 AI Assistant",
-            use_container_width=True
-        ):
+        if st.button("🧠 Kidney Scan AI", use_container_width=True):
 
-            st.session_state.page = "AI Health Assistant"
+            st.session_state.page = "Kidney Scan AI"
             st.rerun()
 
     with col3:
 
-        if st.button(
-            "🥗 Diet & Nutrition",
-            use_container_width=True
-        ):
+        if st.button("🤖 AI Assistant", use_container_width=True):
 
-            st.session_state.page = "Diet & Nutrition"
+            st.session_state.page = "AI Health Assistant"
             st.rerun()
+
+# =====================================================
+# 16. LOAD RAG KNOWLEDGE BASE
+# =====================================================
+
+@st.cache_resource(show_spinner="Loading Kidney Knowledge Base...")
+def load_rag():
+
+    if not os.path.exists(INDEX_PATH):
+        raise FileNotFoundError(
+            f"FAISS index not found: {INDEX_PATH}"
+        )
+
+    if not os.path.exists(CHUNKS_PATH):
+        raise FileNotFoundError(
+            f"Knowledge chunks not found: {CHUNKS_PATH}"
+        )
+
+    index = faiss.read_index(INDEX_PATH)
+
+    with open(CHUNKS_PATH, "rb") as file:
+        chunks = pickle.load(file)
+
+    embedding_model = SentenceTransformer(
+        "sentence-transformers/all-MiniLM-L6-v2"
+    )
+
+    return index, chunks, embedding_model
 
 
 # =====================================================
-# 22. DIET AND NUTRITION PAGE
+# 17. GROQ CLIENT
+# =====================================================
+
+def get_groq_client():
+
+    api_key = st.secrets.get("GROQ_API_KEY")
+
+    if not api_key:
+        raise ValueError(
+            "GROQ_API_KEY missing in Streamlit Secrets."
+        )
+
+    return Groq(api_key=api_key)
+
+
+# =====================================================
+# 18. RETRIEVE KIDNEY KNOWLEDGE
+# =====================================================
+
+def retrieve_kidney_context(question):
+
+    index, chunks, embedding_model = load_rag()
+
+    vector = embedding_model.encode(
+        [question],
+        convert_to_numpy=True
+    ).astype("float32")
+
+    distances, indices = index.search(vector, 4)
+
+    retrieved = []
+
+    for idx in indices[0]:
+
+        if idx < 0 or idx >= len(chunks):
+            continue
+
+        chunk = chunks[idx]
+
+        if isinstance(chunk, dict):
+            content = (
+                chunk.get("text")
+                or chunk.get("content")
+                or str(chunk)
+            )
+        else:
+            content = str(chunk)
+
+        retrieved.append(content)
+
+    return "\n\n".join(retrieved)
+
+
+# =====================================================
+# 19. ASK KIDNEYCARE AI
+# =====================================================
+
+def ask_kidney_assistant(question, language):
+
+    context = retrieve_kidney_context(question)
+
+    client = get_groq_client()
+
+    system_prompt = f"""
+You are KidneyCare AI, an educational kidney-health assistant.
+
+Answer in {language}.
+
+Use the following retrieved knowledge:
+{context}
+
+Rules:
+1. Do not invent medical information.
+2. If the context is insufficient, say so.
+3. Never diagnose a patient.
+4. Never prescribe medicine or dosage.
+5. Encourage consultation with qualified doctors.
+6. Use simple language.
+"""
+
+    response = client.chat.completions.create(
+        model="openai/gpt-oss-120b",
+        messages=[
+            {
+                "role": "system",
+                "content": system_prompt
+            },
+            {
+                "role": "user",
+                "content": question
+            }
+        ],
+        temperature=0.3,
+        max_tokens=1000
+    )
+
+    return response.choices[0].message.content
+
+
+# =====================================================
+# 20. AI HEALTH ASSISTANT PAGE
+# =====================================================
+
+def render_health_assistant():
+
+    st.title("🤖 AI Kidney Health Assistant")
+
+    st.write(
+        "Ask questions about kidney health and general care."
+    )
+
+    language = st.selectbox(
+        "Select Language",
+        ["English", "Tamil"]
+    )
+
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    for message in st.session_state.messages:
+
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    question = st.chat_input(
+        "Ask your kidney health question..."
+    )
+
+    if question:
+
+        st.session_state.messages.append({
+            "role": "user",
+            "content": question
+        })
+
+        with st.chat_message("user"):
+            st.markdown(question)
+
+        with st.chat_message("assistant"):
+
+            with st.spinner("Searching knowledge..."):
+
+                try:
+
+                    answer = ask_kidney_assistant(
+                        question,
+                        language
+                    )
+
+                    st.markdown(answer)
+
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": answer
+                    })
+
+                except Exception as e:
+
+                    st.error(
+                        f"Assistant error: {e}"
+                    )
+
+    if st.button("🗑️ Clear Chat"):
+
+        st.session_state.messages = []
+        st.rerun()
+
+
+# =====================================================
+# 21. DIET AND NUTRITION
 # =====================================================
 
 def render_diet_nutrition():
 
     st.title("🥗 Kidney Diet & Nutrition")
 
-    st.write(
-        "General educational information about "
-        "healthy eating and kidney care."
-    )
-
     st.warning(
-        "Diet requirements vary by kidney function, "
-        "blood tests, and medical conditions. "
-        "Consult a renal dietitian before making major changes."
+        "Diet depends on kidney function and blood test results. "
+        "Consult a renal dietitian before changing your diet."
     )
 
     tab1, tab2, tab3 = st.tabs([
@@ -1164,14 +1159,14 @@ def render_diet_nutrition():
 
     with tab1:
 
-        st.subheader("General Healthy Habits")
+        st.subheader("Healthy Kidney Habits")
 
         st.markdown("""
-        - Follow a balanced eating pattern.
-        - Reduce excess salt when advised by your clinician.
+        - Follow a balanced diet.
+        - Reduce excess salt when advised.
         - Maintain a healthy body weight.
-        - Avoid unnecessary painkillers or supplements.
-        - Follow your doctor's fluid advice.
+        - Avoid unnecessary painkillers.
+        - Follow your doctor's fluid recommendations.
         - Attend regular medical check-ups.
         """)
 
@@ -1205,382 +1200,184 @@ def render_diet_nutrition():
             with st.expander(category):
 
                 for item in items:
-
-                    st.write(f"• {item}")
+                    st.write("• " + item)
 
         st.info(
-            "Some foods may need restriction depending on "
-            "potassium, phosphorus, and kidney function."
+            "Potassium, phosphorus and protein needs "
+            "vary according to individual kidney function."
         )
 
     with tab3:
-
-        st.subheader("Daily Kidney Care Tips")
 
         tips = [
             "Take prescribed medicines as directed.",
             "Monitor blood pressure if advised.",
             "Avoid excessive salt.",
             "Do not ignore urinary symptoms.",
-            "Keep medical appointments.",
-            "Follow individualized fluid recommendations."
+            "Follow your doctor's fluid advice.",
+            "Attend scheduled check-ups."
         ]
 
         for tip in tips:
-
-            st.success(f"✓ {tip}")
+            st.success("✓ " + tip)
 
 
 # =====================================================
-# 23. EDUCATION STUDIO
+# 22. KIDNEY ANIMATION VIDEO STUDIO
 # =====================================================
 
 def render_education_studio():
 
-    st.title("🎓 Kidney Education Studio")
+    st.title("🎬 Kidney Animation Studio")
 
     st.write(
-        "Learn about kidney health using educational videos."
+        "Learn about kidney functions, kidney stones "
+        "and kidney health through educational videos."
     )
 
     videos = {
 
-        "Kidney Function": (
-            "https://www.youtube.com/watch?v=F7w5x0r0m2Y"
-        ),
+        "Kidney Function": {
+            "url": "https://www.youtube.com/watch?v=F7w5x0r0m2Y",
+            "description": "How kidneys filter blood and remove waste."
+        },
 
-        "Kidney Stones": (
-            "https://www.youtube.com/watch?v=W0GpIMNTPYg"
-        ),
+        "Kidney Stones": {
+            "url": "https://www.youtube.com/watch?v=W0GpIMNTPYg",
+            "description": "How kidney stones form."
+        },
 
-        "Kidney Health Education": (
-            "https://www.kidney.org/kidney-topics"
-        )
+        "Kidney Health": {
+            "url": "https://www.kidney.org/kidney-topics/patient-education-library-videos",
+            "description": "Kidney health educational video library."
+        }
     }
 
-    st.subheader("📺 Educational Video Library")
+    selected = st.selectbox(
+        "Choose Video Topic",
+        list(videos.keys())
+    )
 
-    for title, url in videos.items():
+    st.subheader(selected)
 
-        with st.container(border=True):
+    st.write(videos[selected]["description"])
 
-            st.markdown(f"### {title}")
+    video_url = videos[selected]["url"]
 
-            if "youtube.com" in url:
+    if "youtube.com" in video_url:
+        st.video(video_url)
 
-                st.video(url)
-
-            else:
-
-                st.markdown(
-                    f"[Open Educational Resource]({url})"
-                )
+    else:
+        st.markdown(
+            f"[Open Educational Video Resource]({video_url})"
+        )
 
     st.divider()
 
-    st.subheader("📚 Kidney Health Topics")
-
-    topics = {
-
-        "Kidney Functions":
-            "The kidneys filter waste and excess fluid from blood.",
-
-        "Kidney Cysts":
-            "Kidney cysts are fluid-filled sacs. Their significance "
-            "depends on their type and clinical findings.",
-
-        "Kidney Stones":
-            "Kidney stones are hard deposits that can form in the kidneys.",
-
-        "Kidney Tumors":
-            "A kidney mass requires medical assessment and "
-            "appropriate imaging and tests."
-    }
-
-    for topic, description in topics.items():
-
-        with st.expander(topic):
-
-            st.write(description)
-
-            st.caption(
-                "This information is educational and "
-                "does not replace professional medical advice."
-            )
-
-# =====================================================
-# 24. GENERATE PDF MEDICAL REPORT
-# =====================================================
-
-def generate_medical_report():
-
-    buffer = io.BytesIO()
-
-    pdf = canvas.Canvas(
-        buffer,
-        pagesize=A4
-    )
-
-    width, height = A4
-
-    y = height - 60
-
-    pdf.setTitle("KidneyCare AI Medical Report")
-
-    pdf.setFont("Helvetica-Bold", 20)
-
-    pdf.drawString(
-        50,
-        y,
-        "KIDNEYCARE AI"
-    )
-
-    y -= 30
-
-    pdf.setFont("Helvetica", 11)
-
-    pdf.drawString(
-        50,
-        y,
-        "AI Kidney Scan Educational Report"
-    )
-
-    y -= 35
-
-    pdf.line(
-        50,
-        y,
-        width - 50,
-        y
-    )
-
-    y -= 35
-
-    profile = get_patient_profile() or {}
-
-    pdf.setFont("Helvetica-Bold", 13)
-
-    pdf.drawString(
-        50,
-        y,
-        "Patient Information"
-    )
-
-    y -= 25
-
-    pdf.setFont("Helvetica", 11)
-
-    details = [
-        f"Name: {profile.get('full_name', 'Not provided')}",
-        f"Age: {profile.get('age', 'Not provided')}",
-        f"Gender: {profile.get('gender', 'Not provided')}",
-        f"Blood Group: {profile.get('blood_group', 'Not provided')}",
-        f"City: {profile.get('city', 'Not provided')}",
-        f"Phone: {profile.get('phone', 'Not provided')}"
-    ]
-
-    for detail in details:
-
-        pdf.drawString(
-            50,
-            y,
-            detail[:100]
-        )
-
-        y -= 20
-
-    y -= 15
-
-    pdf.setFont("Helvetica-Bold", 13)
-
-    pdf.drawString(
-        50,
-        y,
-        "Latest AI Scan Result"
-    )
-
-    y -= 25
-
-    pdf.setFont("Helvetica", 11)
-
-    prediction = st.session_state.get(
-        "last_prediction",
-        "No recent prediction"
-    )
-
-    confidence = st.session_state.get(
-        "last_confidence",
-        0
-    )
-
-    pdf.drawString(
-        50,
-        y,
-        f"Predicted Category: {prediction}"
-    )
-
-    y -= 20
-
-    pdf.drawString(
-        50,
-        y,
-        f"Model Score: {confidence:.2f}%"
-    )
-
-    y -= 40
-
-    pdf.setFont("Helvetica-Bold", 11)
-
-    pdf.drawString(
-        50,
-        y,
-        "Important Medical Disclaimer"
-    )
-
-    y -= 20
-
-    pdf.setFont("Helvetica", 9)
-
-    disclaimer = (
-        "This is an educational AI-generated report. "
-        "It is not a medical diagnosis or a substitute "
-        "for a radiologist or qualified doctor. "
-        "Please consult a medical professional."
-    )
-
-    pdf.drawString(
-        50,
-        y,
-        disclaimer
-    )
-
-    y -= 50
-
-    pdf.setFont("Helvetica", 9)
-
-    pdf.drawString(
-        50,
-        y,
-        "Generated by KidneyCare AI"
-    )
-
-    pdf.save()
-
-    buffer.seek(0)
-
-    return buffer
-
-
-# =====================================================
-# 25. MEDICAL REPORTS PAGE
-# =====================================================
-
-def render_medical_reports():
-
-    st.title("📄 Medical Reports")
-
-    st.write(
-        "Generate a PDF containing your profile "
-        "and latest AI scan result."
-    )
-
-    if st.button(
-        "Generate Medical Report",
-        use_container_width=True
-    ):
-
-        try:
-
-            pdf_file = generate_medical_report()
-
-            st.download_button(
-                label="⬇️ Download PDF Report",
-                data=pdf_file,
-                file_name="KidneyCare_AI_Report.pdf",
-                mime="application/pdf",
-                use_container_width=True
-            )
-
-        except Exception as e:
-
-            st.error(
-                f"Report generation failed: {e}"
-            )
+    st.subheader("More Learning Resources")
+
+    st.markdown("""
+    - [National Kidney Foundation](https://www.kidney.org/kidney-topics/patient-education-library-videos)
+    - [MedlinePlus Kidney Information](https://medlineplus.gov/kidneydiseases.html)
+    - [NHS Kidney Stones](https://www.nhs.uk/conditions/kidney-stones/)
+    """)
 
     st.info(
-        "The report contains an AI model prediction, "
-        "not a confirmed clinical diagnosis."
+        "Educational content only. Videos do not replace "
+        "professional medical advice."
     )
 
-
 # =====================================================
-# 26. PATIENT HISTORY PAGE
+# 23. PATIENT HISTORY
 # =====================================================
 
 def render_patient_history():
 
-    st.title("📋 Patient Scan History")
+    st.title("📋 Patient Medical & Scan History")
 
     try:
+
+        profile = get_patient_profile() or {}
+
+        st.subheader("Previous Medical Information")
+
+        st.write(
+            "**Diabetes:**",
+            "Yes" if profile.get("has_diabetes") else "No"
+        )
+
+        st.write(
+            "**High Blood Pressure:**",
+            "Yes" if profile.get("has_blood_pressure") else "No"
+        )
+
+        st.write(
+            "**Other Conditions:**",
+            profile.get("other_conditions") or "Not provided"
+        )
+
+        st.write(
+            "**Allergies:**",
+            profile.get("allergies") or "Not provided"
+        )
+
+        st.write(
+            "**Previous Treatment:**",
+            profile.get("previous_treatment") or "Not provided"
+        )
+
+        st.write(
+            "**Symptoms:**",
+            profile.get("symptoms") or "Not provided"
+        )
+
+        st.write(
+            "**Symptom Duration:**",
+            profile.get("symptom_duration") or "Not provided"
+        )
+
+        st.divider()
+
+        st.subheader("Previous Scan History")
 
         records = get_scan_records()
 
         if not records:
 
-            st.info(
-                "No scan history available yet."
-            )
+            st.info("No scan records available.")
 
-            return
+        else:
 
-        st.subheader("Previous Scan Records")
+            for i, record in enumerate(records, start=1):
 
-        for number, record in enumerate(records, start=1):
-
-            with st.expander(
-                f"Scan {number} - {record.get('prediction', 'Unknown')}"
-            ):
-
-                col1, col2 = st.columns(2)
-
-                with col1:
+                with st.expander(f"Scan Record {i}"):
 
                     st.write(
-                        "**Image File:**"
-                    )
-
-                    st.write(
+                        "**File:**",
                         record.get("filename", "N/A")
                     )
 
-                with col2:
-
                     st.write(
-                        "**Prediction:**"
-                    )
-
-                    st.write(
+                        "**Prediction:**",
                         record.get("prediction", "N/A")
                     )
 
-                st.write(
-                    "**Model Score:** "
-                    f"{float(record.get('confidence', 0)):.2f}%"
-                )
+                    st.write(
+                        "**Model Score:**",
+                        f"{float(record.get('confidence', 0)):.2f}%"
+                    )
 
-                st.caption(
-                    record.get("created_at", "")
-                )
+                    st.caption(
+                        record.get("created_at", "")
+                    )
 
     except Exception as e:
 
-        st.error(
-            f"Unable to load patient history: {e}"
-        )
+        st.error(f"History loading error: {e}")
 
 
 # =====================================================
-# 27. HOSPITAL DIRECTORY
+# 24. HOSPITAL DIRECTORY
 # =====================================================
 
 def render_hospital_directory():
@@ -1589,7 +1386,7 @@ def render_hospital_directory():
 
     st.write(
         "Explore hospitals in Madurai. "
-        "Contact details and availability should be verified directly."
+        "Verify services and availability directly with each hospital."
     )
 
     hospitals = [
@@ -1614,17 +1411,11 @@ def render_hospital_directory():
 
         with st.container(border=True):
 
-            st.subheader(
-                hospital["name"]
-            )
+            st.subheader(hospital["name"])
 
-            st.write(
-                f"📍 {hospital['location']}"
-            )
+            st.write("📍 " + hospital["location"])
 
-            st.write(
-                f"Type: {hospital['type']}"
-            )
+            st.write("Type: " + hospital["type"])
 
             st.link_button(
                 "Visit Hospital Website",
@@ -1632,13 +1423,13 @@ def render_hospital_directory():
             )
 
     st.info(
-        "This directory is informational. "
-        "It does not confirm doctor availability or appointments."
+        "This directory does not confirm doctor availability "
+        "or provide emergency services."
     )
 
 
 # =====================================================
-# 28. MY APPOINTMENTS PAGE
+# 25. APPOINTMENT DATABASE
 # =====================================================
 
 def render_appointments():
@@ -1647,33 +1438,36 @@ def render_appointments():
 
     st.subheader("Request a Hospital Appointment")
 
-    hospital = st.selectbox(
-        "Select Hospital",
-        [
-            "Government Rajaji Hospital",
-            "Meenakshi Mission Hospital"
-        ]
-    )
+    with st.form("appointment_form"):
 
-    doctor = st.text_input(
-        "Doctor / Department",
-        placeholder="Example: Nephrology Department"
-    )
+        hospital = st.selectbox(
+            "Select Hospital",
+            [
+                "Government Rajaji Hospital",
+                "Meenakshi Mission Hospital"
+            ]
+        )
 
-    appointment_date = st.date_input(
-        "Preferred Appointment Date",
-        min_value=datetime.date.today()
-    )
+        doctor = st.text_input(
+            "Doctor / Department",
+            placeholder="Example: Nephrology Department"
+        )
 
-    reason = st.text_area(
-        "Reason for Appointment",
-        placeholder="Briefly describe your concern"
-    )
+        appointment_date = st.date_input(
+            "Preferred Appointment Date",
+            min_value=datetime.date.today()
+        )
 
-    if st.button(
-        "Submit Appointment Request",
-        use_container_width=True
-    ):
+        reason = st.text_area(
+            "Reason for Appointment"
+        )
+
+        submitted = st.form_submit_button(
+            "Submit Appointment Request",
+            use_container_width=True
+        )
+
+    if submitted:
 
         if not doctor.strip():
 
@@ -1693,14 +1487,13 @@ def render_appointments():
                 )
 
                 st.success(
-                    "Appointment request submitted. "
-                    "Status: Pending."
+                    "Appointment request submitted. Status: Pending."
                 )
 
             except Exception as e:
 
                 st.error(
-                    f"Unable to submit request: {e}"
+                    f"Appointment submission failed: {e}"
                 )
 
     st.divider()
@@ -1718,39 +1511,36 @@ def render_appointments():
                 with st.container(border=True):
 
                     st.write(
-                        f"**Hospital:** {appointment.get('hospital', '')}"
+                        "**Hospital:** "
+                        + str(appointment.get("hospital", ""))
                     )
 
                     st.write(
-                        f"**Doctor / Department:** "
-                        f"{appointment.get('doctor', '')}"
+                        "**Doctor:** "
+                        + str(appointment.get("doctor", ""))
                     )
 
                     st.write(
-                        f"**Date:** "
-                        f"{appointment.get('appointment_date', '')}"
+                        "**Date:** "
+                        + str(appointment.get("appointment_date", ""))
                     )
 
                     st.write(
-                        f"**Status:** "
-                        f"{appointment.get('status', 'Pending')}"
+                        "**Status:** "
+                        + str(appointment.get("status", "Pending"))
                     )
 
         else:
 
-            st.info(
-                "No appointment requests yet."
-            )
+            st.info("No appointment requests found.")
 
     except Exception as e:
 
-        st.error(
-            f"Unable to load appointments: {e}"
-        )
+        st.error(f"Unable to load appointments: {e}")
 
 
 # =====================================================
-# 29. ABOUT PAGE
+# 26. ABOUT PAGE
 # =====================================================
 
 def render_about():
@@ -1758,26 +1548,27 @@ def render_about():
     st.title("ℹ️ About KidneyCare AI")
 
     st.markdown("""
-    ### KidneyCare AI
+    ## KidneyCare AI
 
-    An AI-based educational prototype developed to
-    demonstrate kidney scan image classification and
-    kidney-health information support.
+    An AI-powered educational prototype for kidney
+    image classification and kidney health information.
 
-    **Project Features**
+    ### Main Features
 
     - Patient registration and login
-    - Patient profile management
+    - Patient medical history
+    - Diabetes and blood pressure information
     - Kidney image classification
     - AI health assistant with RAG
-    - Kidney health education
+    - Kidney education videos
     - Diet and nutrition information
     - Patient scan history
-    - PDF report generation
     - Hospital directory
-    - Appointment request management
+    - Appointment requests
+    - PDF medical report
+    - Email report delivery
 
-    **Technology Stack**
+    ### Technology Stack
 
     - Python
     - Streamlit
@@ -1789,7 +1580,7 @@ def render_about():
     - Supabase
     - ReportLab
 
-    **Institution**
+    ### Institution
 
     Sethu Institute of Technology
 
@@ -1797,106 +1588,278 @@ def render_about():
     """)
 
     st.warning(
-        "This prototype is not a medical device. "
-        "AI predictions must not be used to make "
-        "medical decisions without professional evaluation."
+        "This is an educational prototype, not a medical device "
+        "or a substitute for professional diagnosis."
     )
 
 # =====================================================
-# 35. KIDNEY ANIMATION VIDEO LIBRARY
+# 27. GENERATE COMPLETE PDF REPORT
 # =====================================================
 
-def render_education_studio():
+def generate_medical_report():
 
-    st.title("🎬 Kidney Animation Studio")
+    buffer = io.BytesIO()
 
-    st.write(
-        "Watch educational kidney animations and learn "
-        "how the kidneys work."
+    pdf = canvas.Canvas(
+        buffer,
+        pagesize=A4
     )
 
-    videos = {
-        "Kidney Stones - 3D Medical Animation": {
-            "url": "https://www.youtube.com/watch?v=DK9AkAVDoho",
-            "description": "Understand how kidney stones form."
-        },
-        "Kidney Stones - MedlinePlus Animation": {
-            "url": "https://medlineplus.gov/ency/videos/mov/200031_eng.mp4",
-            "description": "Medical animation showing kidney stone formation."
-        }
-    }
+    width, height = A4
 
-    selected_video = st.selectbox(
-        "Choose an Animation",
-        list(videos.keys())
+    profile = get_patient_profile() or {}
+
+    records = get_scan_records()
+
+    appointments = get_appointments()
+
+    y = height - 50
+
+    def write_line(text, bold=False, size=10):
+
+        nonlocal y
+
+        if y < 65:
+
+            pdf.showPage()
+            y = height - 50
+
+        if bold:
+
+            pdf.setFont("Helvetica-Bold", size)
+
+        else:
+
+            pdf.setFont("Helvetica", size)
+
+        text = str(text).encode(
+            "latin-1",
+            "replace"
+        ).decode("latin-1")
+
+        pdf.drawString(
+            45,
+            y,
+            text[:105]
+        )
+
+        y -= 18
+
+    # Header
+
+    write_line("KIDNEYCARE AI", True, 20)
+
+    write_line(
+        "Patient Health and AI Scan Report",
+        False,
+        12
     )
 
-    st.subheader(selected_video)
-
-    st.info(videos[selected_video]["description"])
-
-    st.video(videos[selected_video]["url"])
-
-    st.divider()
-
-    st.subheader("📚 More Kidney Animation Resources")
-
-    st.markdown("""
-    **1. NHS – What are Kidney Stones?**
-
-    [Watch NHS Kidney Stone Animation](https://www.nhs.uk/conditions/kidney-stones/)
-
-    **2. TED-Ed – What Causes Kidney Stones?**
-
-    [Watch TED-Ed Animation](https://ed.ted.com/lessons/what-causes-kidney-stones-arash-shadman)
-
-    **3. National Kidney Foundation – Animated Kidney Cancer Series**
-
-    [Watch Animation Library](https://www.kidney.org/kidney-topics/patient-education-library-videos)
-
-    **4. Kidney Function – Khan Academy**
-
-    [Watch Kidney Function Video](https://www.khanacademy.org/science/health-and-medicine/human-anatomy-and-physiology/introduction-to-the-kidneys/v/how-do-our-kidneys-work)
-    """)
-
-    st.warning(
-        "These are educational videos, not a substitute "
-        "for medical consultation."
+    write_line(
+        "Sethu Institute of Technology",
+        False,
+        10
     )
 
-import smtplib
-from email.message import EmailMessage
+    y -= 15
+
+    pdf.line(45, y, width - 45, y)
+
+    y -= 30
+
+    # Personal information
+
+    write_line("1. PATIENT INFORMATION", True, 14)
+
+    patient_fields = [
+        ("Name", profile.get("full_name")),
+        ("Age", profile.get("age")),
+        ("Gender", profile.get("gender")),
+        ("Blood Group", profile.get("blood_group")),
+        ("Phone", profile.get("phone")),
+        ("City", profile.get("city"))
+    ]
+
+    for label, value in patient_fields:
+
+        write_line(
+            f"{label}: {value if value not in (None, '') else 'Not provided'}"
+        )
+
+    y -= 12
+
+    # Medical history
+
+    write_line("2. PREVIOUS MEDICAL HISTORY", True, 14)
+
+    history_fields = [
+        ("Diabetes", "Yes" if profile.get("has_diabetes") else "No / Not reported"),
+        ("High Blood Pressure", "Yes" if profile.get("has_blood_pressure") else "No / Not reported"),
+        ("Other Conditions", profile.get("other_conditions")),
+        ("Allergies", profile.get("allergies")),
+        ("Previous Treatment", profile.get("previous_treatment")),
+        ("Medical History", profile.get("medical_history")),
+        ("Current Symptoms", profile.get("symptoms")),
+        ("Symptom Duration", profile.get("symptom_duration"))
+    ]
+
+    for label, value in history_fields:
+
+        write_line(
+            f"{label}: {value if value not in (None, '') else 'Not provided'}"
+        )
+
+    y -= 12
+
+    # Scan information
+
+    write_line("3. KIDNEY AI SCAN RESULTS", True, 14)
+
+    if records:
+
+        for record in records[:5]:
+
+            write_line(
+                "File: " + str(record.get("filename", "N/A"))
+            )
+
+            write_line(
+                "Prediction: " + str(record.get("prediction", "N/A"))
+            )
+
+            write_line(
+                "Model Score: "
+                + f"{float(record.get('confidence', 0)):.2f}%"
+            )
+
+            write_line(
+                "Date: " + str(record.get("created_at", ""))
+            )
+
+            y -= 8
+
+    elif "last_prediction" in st.session_state:
+
+        write_line(
+            "Latest Prediction: "
+            + st.session_state.last_prediction
+        )
+
+        write_line(
+            "Model Score: "
+            + f"{st.session_state.last_confidence:.2f}%"
+        )
+
+    else:
+
+        write_line("No scan results available.")
+
+    y -= 12
+
+    # Appointments
+
+    write_line("4. APPOINTMENT HISTORY", True, 14)
+
+    if appointments:
+
+        for appointment in appointments[:5]:
+
+            write_line(
+                "Hospital: " + str(appointment.get("hospital", ""))
+            )
+
+            write_line(
+                "Doctor: " + str(appointment.get("doctor", ""))
+            )
+
+            write_line(
+                "Date: " + str(appointment.get("appointment_date", ""))
+            )
+
+            write_line(
+                "Status: " + str(appointment.get("status", "Pending"))
+            )
+
+            y -= 8
+
+    else:
+
+        write_line("No appointment requests available.")
+
+    y -= 15
+
+    # Disclaimer
+
+    write_line("5. IMPORTANT MEDICAL DISCLAIMER", True, 12)
+
+    write_line(
+        "This report is generated by an educational AI prototype."
+    )
+
+    write_line(
+        "Model predictions are not confirmed medical diagnoses."
+    )
+
+    write_line(
+        "Consult a qualified doctor or radiologist for interpretation."
+    )
+
+    write_line(
+        "Do not use this report alone to make treatment decisions."
+    )
+
+    y -= 20
+
+    write_line(
+        "Generated by KidneyCare AI",
+        True,
+        11
+    )
+
+    pdf.save()
+
+    buffer.seek(0)
+
+    return buffer
+
 
 # =====================================================
-# 36. SEND PDF REPORT THROUGH EMAIL
+# 28. EMAIL PDF REPORT
 # =====================================================
 
 def send_report_email(receiver_email, pdf_buffer):
 
     sender_email = st.secrets.get("SENDER_EMAIL")
-    sender_password = st.secrets.get("SENDER_APP_PASSWORD")
+
+    sender_password = st.secrets.get(
+        "SENDER_APP_PASSWORD"
+    )
 
     if not sender_email or not sender_password:
+
         raise ValueError(
-            "Email settings are missing in Streamlit Secrets."
+            "Email settings missing in Streamlit Secrets."
         )
 
     message = EmailMessage()
 
-    message["Subject"] = "Your KidneyCare AI Report"
+    message["Subject"] = "Your KidneyCare AI Patient Report"
+
     message["From"] = sender_email
+
     message["To"] = receiver_email
 
     message.set_content("""
 Hello,
 
-Your KidneyCare AI report is attached.
+Your KidneyCare AI patient report is attached.
 
-Please remember that this report contains an
-AI model prediction and is not a medical diagnosis.
+This report includes the patient information and
+AI model results recorded in the application.
 
-Consult a qualified medical professional for
-interpretation of your scan.
+The AI result is not a confirmed medical diagnosis.
+
+Please consult a qualified medical professional.
 
 Thank you,
 KidneyCare AI
@@ -1923,16 +1886,45 @@ KidneyCare AI
 
 
 # =====================================================
-# 37. UPDATED MEDICAL REPORT PAGE
+# 29. FINAL MEDICAL REPORT PAGE
 # =====================================================
 
 def render_medical_reports():
 
-    st.title("📄 Medical Reports")
+    st.title("📄 Final Patient Medical Report")
 
     st.write(
-        "Generate, download and email your KidneyCare AI report."
+        "Your personal information, medical history, "
+        "scan records and appointment details are combined here."
     )
+
+    profile = get_patient_profile() or {}
+
+    st.subheader("Patient Summary")
+
+    st.write(
+        "**Patient:** "
+        + str(profile.get("full_name", "Not provided"))
+    )
+
+    st.write(
+        "**Diabetes:** "
+        + ("Yes" if profile.get("has_diabetes") else "No / Not reported")
+    )
+
+    st.write(
+        "**High Blood Pressure:** "
+        + ("Yes" if profile.get("has_blood_pressure") else "No / Not reported")
+    )
+
+    st.write(
+        "**Symptoms:** "
+        + str(profile.get("symptoms") or "Not provided")
+    )
+
+    st.divider()
+
+    st.subheader("Download Your PDF")
 
     receiver_email = st.text_input(
         "Patient Email Address",
@@ -1944,7 +1936,7 @@ def render_medical_reports():
         pdf_file = generate_medical_report()
 
         st.download_button(
-            label="⬇️ Download PDF Report",
+            label="⬇️ Download Complete PDF Report",
             data=pdf_file.getvalue(),
             file_name="KidneyCare_AI_Report.pdf",
             mime="application/pdf",
@@ -1952,14 +1944,14 @@ def render_medical_reports():
         )
 
         if st.button(
-            "📧 Send Report to Email",
+            "📧 Send PDF to Email",
             use_container_width=True
         ):
 
             if not receiver_email.strip():
 
                 st.warning(
-                    "Please enter the patient's email address."
+                    "Please enter the patient email address."
                 )
 
             else:
@@ -1972,7 +1964,7 @@ def render_medical_reports():
                     )
 
                     st.success(
-                        "PDF report successfully sent to "
+                        "PDF report sent successfully to "
                         + receiver_email
                     )
 
@@ -1985,16 +1977,11 @@ def render_medical_reports():
     except Exception as e:
 
         st.error(
-            f"Report generation failed: {e}"
+            f"Report generation error: {e}"
         )
 
-    st.info(
-        "The report is an educational AI output, "
-        "not a confirmed medical diagnosis."
-    )
-
 # =====================================================
-# APPLICATION NAVIGATION
+# 30. APPLICATION PAGE ORDER
 # =====================================================
 
 PAGES = [
@@ -2004,13 +1991,17 @@ PAGES = [
     "AI Health Assistant",
     "Education Studio",
     "Diet & Nutrition",
-    "Medical Reports",
     "Patient History",
     "Hospital Directory",
     "My Appointments",
-    "About"
+    "About",
+    "Medical Reports"
 ]
 
+
+# =====================================================
+# 31. PAGE ICONS
+# =====================================================
 
 PAGE_ICONS = {
     "Dashboard": "🏠",
@@ -2019,16 +2010,16 @@ PAGE_ICONS = {
     "AI Health Assistant": "🤖",
     "Education Studio": "🎬",
     "Diet & Nutrition": "🥗",
-    "Medical Reports": "📄",
     "Patient History": "📋",
     "Hospital Directory": "🏥",
     "My Appointments": "📅",
-    "About": "ℹ️"
+    "About": "ℹ️",
+    "Medical Reports": "📄"
 }
 
 
 # =====================================================
-# RENDER PAGE
+# 32. PAGE RENDER FUNCTION
 # =====================================================
 
 def render_page(page):
@@ -2051,9 +2042,6 @@ def render_page(page):
     elif page == "Diet & Nutrition":
         render_diet_nutrition()
 
-    elif page == "Medical Reports":
-        render_medical_reports()
-
     elif page == "Patient History":
         render_patient_history()
 
@@ -2066,16 +2054,22 @@ def render_page(page):
     elif page == "About":
         render_about()
 
+    elif page == "Medical Reports":
+        render_medical_reports()
+
 
 # =====================================================
-# BACK AND NEXT BUTTONS
+# 33. BACK AND NEXT NAVIGATION
 # =====================================================
 
 def render_navigation():
 
-    current_page = st.session_state.page
+    current_page = st.session_state.get(
+        "page",
+        "Dashboard"
+    )
 
-    index = PAGES.index(current_page)
+    current_index = PAGES.index(current_page)
 
     st.divider()
 
@@ -2083,38 +2077,56 @@ def render_navigation():
 
     with col1:
 
-        if index > 0:
+        if current_index > 0:
 
-            if st.button("⬅️ Back", key="nav_back"):
+            if st.button(
+                "⬅️ Back",
+                use_container_width=True,
+                key="navigation_back"
+            ):
 
-                st.session_state.page = PAGES[index - 1]
+                st.session_state.page = PAGES[
+                    current_index - 1
+                ]
 
                 st.rerun()
 
     with col2:
 
-        st.progress((index + 1) / len(PAGES))
+        progress = (current_index + 1) / len(PAGES)
+
+        st.progress(progress)
 
         st.caption(
-            f"Page {index + 1} / {len(PAGES)}"
+            f"{PAGE_ICONS[current_page]} "
+            f"{current_page} | "
+            f"Page {current_index + 1} of {len(PAGES)}"
         )
 
     with col3:
 
-        if index < len(PAGES) - 1:
+        if current_index < len(PAGES) - 1:
 
-            if st.button("Next ➡️", key="nav_next"):
+            if st.button(
+                "Next ➡️",
+                use_container_width=True,
+                key="navigation_next"
+            ):
 
-                st.session_state.page = PAGES[index + 1]
+                st.session_state.page = PAGES[
+                    current_index + 1
+                ]
 
                 st.rerun()
 
 
 # =====================================================
-# MAIN APPLICATION
+# 34. MAIN APPLICATION
 # =====================================================
 
 def main():
+
+    # Authentication check
 
     if "user_id" not in st.session_state:
 
@@ -2122,27 +2134,40 @@ def main():
 
         return
 
-    if "page" not in st.session_state:
+    # Initialize navigation
+
+    if st.session_state.get("page") not in PAGES:
 
         st.session_state.page = "Dashboard"
+
+    # Sidebar
 
     with st.sidebar:
 
         st.markdown("""
-        <div style="text-align:center;">
+        <div style="text-align:center;padding:15px;">
+
             <h1 style="color:#40DCC5;">🩺</h1>
+
             <h2>KidneyCare AI</h2>
+
             <p>Smart Kidney Health Support</p>
+
         </div>
         """, unsafe_allow_html=True)
 
         st.divider()
 
+        st.caption("APPLICATION MENU")
+
         selected_page = st.radio(
-            "Navigation",
+            "Navigate",
             PAGES,
             index=PAGES.index(st.session_state.page),
-            format_func=lambda p: PAGE_ICONS[p] + " " + p
+            format_func=lambda page: (
+                PAGE_ICONS[page] + "  " + page
+            ),
+            label_visibility="collapsed"
         )
 
         if selected_page != st.session_state.page:
@@ -2153,34 +2178,62 @@ def main():
 
         st.divider()
 
+        st.markdown("### 👤 Patient Account")
+
         st.write(
-            "👤 " + st.session_state.get(
-                "patient_name", "Patient"
+            st.session_state.get(
+                "patient_name",
+                "Patient"
             )
         )
 
-        if st.button("🚪 Logout"):
+        if st.button(
+            "🚪 Logout",
+            use_container_width=True
+        ):
 
             logout_patient()
 
+    # Render current page
+
     render_page(st.session_state.page)
 
+    # Back and Next buttons
+
     render_navigation()
+
+    # Footer
 
     st.divider()
 
     st.markdown("""
-    <div style="text-align:center;padding:15px;">
-        <h3 style="color:#40DCC5;">KidneyCare AI</h3>
-        Sethu Institute of Technology<br>
-        Department of Artificial Intelligence and Data Science<br>
-        <small>Educational Prototype – Not a Medical Diagnosis</small>
+    <div style="
+        text-align:center;
+        padding:20px;
+    ">
+
+        <h3 style="color:#40DCC5;">
+            🩺 KidneyCare AI
+        </h3>
+
+        <p>
+            Sethu Institute of Technology
+        </p>
+
+        <p>
+            Department of Artificial Intelligence and Data Science
+        </p>
+
+        <small>
+            Educational Prototype – Not a Medical Diagnosis
+        </small>
+
     </div>
     """, unsafe_allow_html=True)
 
 
 # =====================================================
-# APPLICATION ENTRY POINT
+# 35. APPLICATION ENTRY POINT
 # =====================================================
 
 if __name__ == "__main__":
