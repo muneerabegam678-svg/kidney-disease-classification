@@ -37,22 +37,11 @@ st.set_page_config(
 # 2. CUSTOM DESIGN
 # =====================================================
 
-st.markdown(
-    """
-    <div class="hero">
-        <h1 style="color:#40DCC5;">
-            🩺 KIDNEYCARE AI
-        </h1>
-        <h2>Smart Kidney Health Support</h2>
-        <p>
-            Sethu Institute of Technology
-        </p>
-        <p>
-            Department of Artificial Intelligence and Data Science
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True
+render_header()
+
+st.subheader(
+    "Welcome, " +
+    st.session_state.get("patient_name", "Patient") + "!"
 )
 
 
