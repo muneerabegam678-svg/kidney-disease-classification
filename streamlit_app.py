@@ -1,7 +1,6 @@
 
 import streamlit as st
 import os
-import pandas as pd
 from datetime import datetime
 from PIL import Image
 
@@ -13,9 +12,9 @@ from kidney_utils import (
     generate_kidney_report
 )
 
-# ==========================================
-# 1. PAGE CONFIGURATION
-# ==========================================
+# ==================================================
+# 1. PAGE CONFIG
+# ==================================================
 
 st.set_page_config(
     page_title="KidneyCare AI",
@@ -24,187 +23,371 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ==========================================
+# ==================================================
 # 2. SESSION STATE
-# ==========================================
+# ==================================================
 
-if "history" not in st.session_state:
-    st.session_state.history = []
+defaults = {
+    "history": [],
+    "messages": [],
+    "videos": [],
+    "hospitals": [],
+    "latest_report": None
+}
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-if "videos" not in st.session_state:
-    st.session_state.videos = []
-
-if "hospital_list" not in st.session_state:
-    st.session_state.hospital_list = []
-
-# ==========================================
-# 3. CUSTOM STYLE
-# ==========================================
+# ==================================================
+# 3. PREMIUM DARK THEME
+# ==================================================
 
 st.markdown("""
 <style>
-.main {
-    background-color: #f5f8fc;
+
+.stApp {
+    background: linear-gradient(
+        135deg,
+        #081522 0%,
+        #0b1c2b 50%,
+        #102536 100%
+    );
+    color: #e8f1f7;
 }
+
 [data-testid="stSidebar"] {
-    background-color: #10243a;
+    background: #071522;
+    border-right: 1px solid #1d394b;
 }
+
 [data-testid="stSidebar"] * {
-    color: white;
+    color: #e8f1f7;
 }
+
 .main-title {
-    font-size: 38px;
-    font-weight: bold;
-    color: #176b87;
+    font-size: 42px;
+    font-weight: 800;
+    color: #43d9c5;
+    letter-spacing: -1px;
 }
+
 .subtitle {
-    color: #657b91;
-    font-size: 16px;
+    font-size: 15px;
+    color: #9bb3c5;
 }
+
+.section-title {
+    color: #43d9c5;
+    font-size: 25px;
+    font-weight: 700;
+}
+
+.kidney-card {
+    background: linear-gradient(
+        135deg,
+        #142e43,
+        #102536
+    );
+    border: 1px solid #28516a;
+    border-radius: 17px;
+    padding: 22px;
+    min-height: 145px;
+    margin-bottom: 12px;
+}
+
+.kidney-card h3 {
+    color: #43d9c5;
+    margin-bottom: 8px;
+}
+
+.kidney-card p {
+    color: #b9cbd8;
+    font-size: 14px;
+}
+
+.hero {
+    background: linear-gradient(
+        110deg,
+        #10354b,
+        #0d263b,
+        #124b50
+    );
+    padding: 30px;
+    border-radius: 20px;
+    border: 1px solid #286778;
+    margin-bottom: 25px;
+}
+
+.hero h1 {
+    color: #55e6d0;
+    font-size: 35px;
+}
+
+.hero p {
+    color: #d0e4ed;
+}
+
 div[data-testid="stMetric"] {
-    background-color: #eaf3fa;
-    padding: 15px;
-    border-radius: 12px;
+    background: #142d40;
+    border: 1px solid #28516a;
+    padding: 18px;
+    border-radius: 15px;
 }
+
+div[data-testid="stMetricLabel"] {
+    color: #a8c2d2;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #43d9c5;
+}
+
+.stButton > button {
+    background: linear-gradient(
+        90deg,
+        #087f83,
+        #19b7a5
+    );
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-weight: 700;
+    min-height: 42px;
+}
+
+.stButton > button:hover {
+    background: #25cdb8;
+    color: #071522;
+}
+
+.stTextInput input,
+.stTextArea textarea {
+    background: #14283a;
+    color: white;
+    border: 1px solid #31536a;
+    border-radius: 9px;
+}
+
+[data-testid="stFileUploader"] {
+    background: #14283a;
+    border: 1px dashed #43d9c5;
+    border-radius: 12px;
+    padding: 12px;
+}
+
+hr {
+    border-color: #29465a;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# 4. HEADER
-# ==========================================
+# ==================================================
+# 4. SIDEBAR
+# ==================================================
+
+with st.sidebar:
+
+    st.markdown("# 🩺 KidneyCare AI")
+    st.caption("SMART HEALTHCARE PLATFORM")
+
+    st.divider()
+
+    page = st.radio(
+        "MAIN NAVIGATION",
+        [
+            "Dashboard",
+            "Kidney Scan AI",
+            "AI Health Assistant",
+            "Education Studio",
+            "Diet & Nutrition",
+            "Medical Reports",
+            "Patient History",
+            "Hospital Directory",
+            "About"
+        ]
+    )
+
+    st.divider()
+
+    st.markdown("### 🟢 System")
+    st.caption("KidneyCare AI Educational Prototype")
+
+# ==================================================
+# 5. HEADER
+# ==================================================
 
 st.markdown(
-    '<div class="main-title">🩺 KidneyCare AI</div>',
+    '<div class="main-title">KIDNEYCARE AI</div>',
     unsafe_allow_html=True
 )
 
 st.markdown(
-    '<div class="subtitle">AI-powered Kidney Health Education and Image Analysis</div>',
+    '<div class="subtitle">Intelligent Kidney Health Education & Image Analysis</div>',
     unsafe_allow_html=True
 )
 
 st.divider()
 
-# ==========================================
-# 5. SIDEBAR NAVIGATION
-# ==========================================
+# ==================================================
+# 6. DASHBOARD
+# ==================================================
 
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "Home Dashboard",
-        "Kidney Image Analysis",
-        "AI Medical Chatbot",
-        "Kidney Education Videos",
-        "Diet Assistant",
-        "PDF Medical Reports",
-        "Patient History",
-        "Hospital Directory",
-        "About"
-    ]
-)
+if page == "Dashboard":
 
-st.sidebar.divider()
-st.sidebar.caption("KidneyCare AI | Educational Prototype")
+    st.markdown("""
+    <div class="hero">
+        <h1>Welcome to KidneyCare AI 👋</h1>
+        <p>
+        Your intelligent healthcare education assistant.
+        Explore kidney image classification, AI medical
+        information, educational videos and reports.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
-# ==========================================
-# 6. HOME DASHBOARD
-# ==========================================
+    c1, c2, c3 = st.columns(3)
 
-if page == "Home Dashboard":
-
-    st.header("Welcome to KidneyCare AI 👋")
-
-    st.write(
-        "Your AI-powered educational assistant "
-        "for kidney health information."
-    )
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
+    with c1:
         st.metric(
             "Scan Records",
             len(st.session_state.history)
         )
 
-    with col2:
+    with c2:
         st.metric(
             "Chat Messages",
             len(st.session_state.messages)
         )
 
-    with col3:
+    with c3:
         st.metric(
-            "Video Library",
+            "Education Videos",
             len(st.session_state.videos)
         )
 
-    st.subheader("Explore KidneyCare AI")
+    st.markdown(
+        '<div class="section-title">Explore Features</div>',
+        unsafe_allow_html=True
+    )
 
     col1, col2 = st.columns(2)
 
     with col1:
-        st.info("🔬 Kidney Image Analysis")
-        st.write(
-            "Upload a kidney image and view "
-            "the trained model prediction."
-        )
 
-        st.info("💬 Groq AI Chatbot")
-        st.write(
-            "Ask kidney-related questions in "
-            "Tamil or English."
-        )
+        st.markdown("""
+        <div class="kidney-card">
+            <h3>🔬 Kidney Scan AI</h3>
+            <p>Upload kidney images and analyse
+            them using the trained classification model.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown("""
+        <div class="kidney-card">
+            <h3>💬 AI Health Assistant</h3>
+            <p>Ask questions using Groq and
+            your kidney medical knowledge base.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown("""
+        <div class="kidney-card">
+            <h3>🎬 Education Studio</h3>
+            <p>Explore kidney education videos
+            and visual learning resources.</p>
+        </div>
+        """, unsafe_allow_html=True)
 
     with col2:
-        st.info("🎬 Education Videos")
-        st.write(
-            "Learn about kidney functions, "
-            "stones and prevention."
-        )
 
-        st.info("📄 Medical Reports")
-        st.write(
-            "Generate and download an educational "
-            "image-analysis report."
-        )
+        st.markdown("""
+        <div class="kidney-card">
+            <h3>🥗 Diet & Nutrition</h3>
+            <p>Learn about kidney nutrition,
+            sodium, hydration and food information.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown("""
+        <div class="kidney-card">
+            <h3>📄 Medical Reports</h3>
+            <p>Generate downloadable educational
+            scan analysis reports.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown("""
+        <div class="kidney-card">
+            <h3>🏥 Hospital Directory</h3>
+            <p>Maintain a directory of verified
+            hospitals and doctors.</p>
+        </div>
+        """, unsafe_allow_html=True)
 
     st.warning(
-        "This application is an educational prototype. "
-        "AI predictions are not medical diagnoses."
+        "Educational prototype only. AI predictions are "
+        "not confirmed medical diagnoses."
     )
 
-# ==========================================
-# 7. KIDNEY IMAGE ANALYSIS
-# ==========================================
+# ==================================================
+# 7. KIDNEY SCAN AI
+# ==================================================
 
-elif page == "Kidney Image Analysis":
+elif page == "Kidney Scan AI":
 
-    st.header("🔬 Kidney Image Analysis")
+    st.markdown(
+        '<div class="section-title">🔬 AI Kidney Scan Analysis</div>',
+        unsafe_allow_html=True
+    )
 
-    uploaded_file = st.file_uploader(
-        "Upload Kidney Scan Image",
+    st.write(
+        "Upload an image for four-class kidney "
+        "classification."
+    )
+
+    uploaded = st.file_uploader(
+        "Upload Kidney Image",
         type=["jpg", "jpeg", "png"]
     )
 
-    if uploaded_file:
+    if uploaded:
 
-        image = Image.open(uploaded_file).convert("RGB")
+        image = Image.open(uploaded).convert("RGB")
 
-        st.image(
-            image,
-            caption="Uploaded Kidney Image",
-            width=350
-        )
+        col1, col2 = st.columns([1, 1])
 
-        if st.button("Analyse Kidney Image"):
+        with col1:
+
+            st.image(
+                image,
+                caption="Uploaded Scan Image",
+                use_container_width=True
+            )
+
+        with col2:
+
+            st.markdown("### Scan Information")
+
+            st.write("Filename:", uploaded.name)
+            st.write("Image size:", image.size)
+
+            st.info(
+                "The current model predicts Cyst, Normal, "
+                "Stone or Tumor classes."
+            )
+
+        if st.button(
+            "🚀 Analyse Scan",
+            use_container_width=True
+        ):
 
             try:
-                with st.spinner("Loading AI model..."):
+
+                with st.spinner(
+                    "AI model is analysing the image..."
+                ):
 
                     model = load_kidney_model()
 
@@ -212,81 +395,84 @@ elif page == "Kidney Image Analysis":
                         predict_kidney_image(image, model)
                     )
 
-                st.success("Image analysis completed!")
+                st.success("Analysis completed")
 
-                col1, col2 = st.columns(2)
+                st.markdown("### AI Prediction")
 
-                with col1:
+                a, b = st.columns(2)
+
+                with a:
                     st.metric(
                         "Predicted Class",
                         predicted_class
                     )
 
-                with col2:
+                with b:
                     st.metric(
                         "Model Confidence",
                         f"{confidence:.2f}%"
                     )
 
-                st.subheader("Class-wise Scores")
+                st.markdown("### Class Probability Scores")
 
                 for name, score in scores.items():
 
                     st.write(
-                        f"**{name}: {score:.2f}%**"
+                        f"**{name} – {score:.2f}%**"
                     )
 
                     st.progress(
-                        max(0.0, min(1.0, score / 100))
+                        min(1.0, max(0.0, score / 100))
                     )
 
                 record = {
                     "Date": datetime.now().strftime(
                         "%d-%m-%Y %H:%M"
                     ),
-                    "Image": uploaded_file.name,
+                    "Image": uploaded.name,
                     "Prediction": predicted_class,
-                    "Confidence": round(confidence, 2),
+                    "Confidence": confidence,
                     "Scores": scores
                 }
 
                 st.session_state.history.append(record)
 
-                st.session_state.latest_report = {
-                    "prediction": predicted_class,
-                    "confidence": confidence,
-                    "scores": scores
-                }
+                st.session_state.latest_report = record
 
                 st.warning(
-                    "AI prediction only. This is not a "
-                    "confirmed diagnosis. Please consult "
-                    "a qualified medical professional."
+                    "This is an image classification result, "
+                    "not a confirmed diagnosis. The current "
+                    "model does not measure stone or tumor "
+                    "size in millimetres or determine treatment."
                 )
 
             except Exception as e:
-                st.error(f"Image analysis error: {e}")
 
-# ==========================================
+                st.error(f"Analysis error: {e}")
+
+# ==================================================
 # 8. GROQ + RAG CHATBOT
-# ==========================================
+# ==================================================
 
-elif page == "AI Medical Chatbot":
+elif page == "AI Health Assistant":
 
-    st.header("💬 KidneyCare AI Chatbot")
+    st.markdown(
+        '<div class="section-title">💬 KidneyCare AI Assistant</div>',
+        unsafe_allow_html=True
+    )
 
     language = st.selectbox(
-        "Select Response Language",
+        "Response Language",
         ["Tamil", "English"]
     )
 
-    for message in st.session_state.messages:
+    for msg in st.session_state.messages:
 
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
 
     question = st.chat_input(
-        "Ask your kidney-related question..."
+        "Ask about kidney health..."
     )
 
     if question:
@@ -304,12 +490,10 @@ elif page == "AI Medical Chatbot":
             try:
 
                 with st.spinner(
-                    "Searching medical knowledge..."
+                    "Searching your medical knowledge base..."
                 ):
 
-                    index, chunks, encoder = (
-                        load_rag_resources()
-                    )
+                    index, chunks, encoder = load_rag_resources()
 
                     answer = ask_kidney_ai(
                         question,
@@ -330,152 +514,169 @@ elif page == "AI Medical Chatbot":
 
                 st.error(f"Chatbot error: {e}")
 
-# ==========================================
-# 9. KIDNEY EDUCATION VIDEOS
-# ==========================================
+# ==================================================
+# 9. EDUCATION STUDIO
+# ==================================================
 
-elif page == "Kidney Education Videos":
+elif page == "Education Studio":
 
-    st.header("🎬 Kidney Education Center")
-
-    st.write(
-        "Add educational YouTube videos or video URLs "
-        "for kidney health learning."
+    st.markdown(
+        '<div class="section-title">🎬 Kidney Education Studio</div>',
+        unsafe_allow_html=True
     )
 
-    with st.form("video_form"):
+    st.write(
+        "Build a kidney health learning library "
+        "using educational videos."
+    )
 
-        video_title = st.text_input(
-            "Video Title"
-        )
+    topics = [
+        "How Human Kidneys Work",
+        "How Kidney Stones Form",
+        "Understanding Kidney Cysts",
+        "Understanding Kidney Tumors",
+        "Kidney Health and Prevention"
+    ]
 
-        video_url = st.text_input(
-            "YouTube or MP4 Video URL"
-        )
+    for topic in topics:
 
-        add_video = st.form_submit_button(
-            "Add Video"
-        )
+        with st.expander("📚 " + topic):
 
-        if add_video:
+            st.write(
+                "Add a verified educational video URL "
+                "for this learning topic."
+            )
 
-            if video_title and video_url:
+            video_url = st.text_input(
+                "Video URL",
+                key="url_" + topic
+            )
 
-                st.session_state.videos.append({
-                    "title": video_title,
-                    "url": video_url
-                })
+            if st.button(
+                "Save Video",
+                key="save_" + topic
+            ):
 
-                st.success("Video added successfully!")
+                if video_url:
 
-            else:
-                st.warning("Enter both title and URL.")
+                    existing = [
+                        v for v in st.session_state.videos
+                        if v["title"] == topic
+                    ]
+
+                    if existing:
+                        st.session_state.videos = [
+                            v for v in st.session_state.videos
+                            if v["title"] != topic
+                        ]
+
+                    st.session_state.videos.append({
+                        "title": topic,
+                        "url": video_url
+                    })
+
+                    st.success("Video saved!")
 
     st.divider()
 
-    st.subheader("Educational Video Library")
+    st.subheader("Your Video Library")
 
     for video in st.session_state.videos:
 
-        st.subheader(video["title"])
+        st.markdown("### " + video["title"])
 
         st.video(video["url"])
 
-    if not st.session_state.videos:
+# ==================================================
+# 10. DIET & NUTRITION
+# ==================================================
 
-        st.info(
-            "No videos added yet. Add a video URL above."
-        )
+elif page == "Diet & Nutrition":
 
-# ==========================================
-# 10. DIET ASSISTANT
-# ==========================================
-
-elif page == "Diet Assistant":
-
-    st.header("🥗 Kidney Diet Education Assistant")
+    st.markdown(
+        '<div class="section-title">🥗 Kidney Nutrition Center</div>',
+        unsafe_allow_html=True
+    )
 
     st.write(
-        "General kidney nutrition education. "
-        "Individual dietary needs vary."
+        "General nutrition education. Individual "
+        "dietary needs depend on kidney function and "
+        "laboratory results."
     )
 
-    diet_topic = st.selectbox(
-        "Choose a topic",
-        [
-            "Kidney-friendly food information",
-            "Salt and sodium",
-            "Hydration",
-            "Protein information",
-            "Foods to discuss with a doctor"
-        ]
-    )
+    topics = {
+        "Sodium & Salt": (
+            "Excess sodium can increase blood pressure "
+            "and fluid retention. Ask your clinician "
+            "about your appropriate sodium limit."
+        ),
 
-    diet_information = {
+        "Hydration": (
+            "Fluid requirements vary. Some kidney "
+            "patients need fluid restrictions. Follow "
+            "your healthcare professional's advice."
+        ),
 
-        "Kidney-friendly food information": """
-        Food choices depend on kidney function and blood tests.
-        Fresh, minimally processed foods can be useful choices.
-        Discuss your personal diet with a renal dietitian.
-        """,
+        "Protein": (
+            "Protein requirements depend on kidney "
+            "function, treatment and nutritional status."
+        ),
 
-        "Salt and sodium": """
-        Excess sodium can contribute to high blood pressure
-        and fluid retention. Check food labels and discuss
-        an appropriate sodium limit with your clinician.
-        """,
+        "Potassium": (
+            "Potassium restrictions depend on blood "
+            "test results and kidney function. Ask "
+            "your renal dietitian before restricting foods."
+        ),
 
-        "Hydration": """
-        Fluid needs vary between individuals.
-        Some kidney patients need fluid restrictions.
-        Follow your doctor's advice about daily fluid intake.
-        """,
-
-        "Protein information": """
-        Protein requirements depend on kidney function,
-        treatment and nutritional status. Avoid changing
-        protein intake without professional guidance.
-        """,
-
-        "Foods to discuss with a doctor": """
-        Potassium and phosphorus restrictions depend on
-        laboratory results and kidney function.
-        Ask your renal dietitian which foods suit you.
-        """
+        "Phosphorus": (
+            "Phosphorus needs vary between patients. "
+            "Discuss food choices and blood results "
+            "with your healthcare team."
+        )
     }
 
-    st.info(diet_information[diet_topic])
+    for title, description in topics.items():
+
+        with st.container(border=True):
+
+            st.subheader("🥬 " + title)
+            st.write(description)
 
     st.warning(
-        "This is general educational information, "
-        "not a personalized meal plan or treatment."
+        "This is general education, not a personal "
+        "diet prescription."
     )
 
-# ==========================================
+# ==================================================
 # 11. PDF MEDICAL REPORTS
-# ==========================================
+# ==================================================
 
-elif page == "PDF Medical Reports":
+elif page == "Medical Reports":
 
-    st.header("📄 KidneyCare AI PDF Reports")
+    st.markdown(
+        '<div class="section-title">📄 Medical Report Center</div>',
+        unsafe_allow_html=True
+    )
 
-    if "latest_report" in st.session_state:
+    report = st.session_state.latest_report
 
-        report = st.session_state.latest_report
+    if report:
 
-        st.subheader("Latest Image Analysis")
+        st.subheader("Latest Scan Result")
 
-        st.write(
-            "Prediction:",
-            report["prediction"]
+        st.metric(
+            "Prediction",
+            report["Prediction"]
         )
 
-        st.write(
-            "Confidence:",
-            f"{report['confidence']:.2f}%"
+        st.metric(
+            "Confidence",
+            f"{report['Confidence']:.2f}%"
         )
 
-        for name, score in report["scores"].items():
+        st.write("Class Scores")
+
+        for name, score in report["Scores"].items():
 
             st.write(
                 f"{name}: {score:.2f}%"
@@ -486,9 +687,9 @@ elif page == "PDF Medical Reports":
             try:
 
                 path = generate_kidney_report(
-                    report["prediction"],
-                    report["confidence"],
-                    report["scores"]
+                    report["Prediction"],
+                    report["Confidence"],
+                    report["Scores"]
                 )
 
                 with open(path, "rb") as file:
@@ -496,66 +697,62 @@ elif page == "PDF Medical Reports":
                     pdf_data = file.read()
 
                 st.download_button(
-                    "⬇️ Download PDF Report",
+                    "⬇ Download KidneyCare Report",
                     data=pdf_data,
-                    file_name="KidneyCare_AI_Report.pdf",
+                    file_name="KidneyCare_Report.pdf",
                     mime="application/pdf"
                 )
 
             except Exception as e:
 
-                st.error(f"PDF generation error: {e}")
+                st.error(f"Report error: {e}")
 
     else:
 
         st.info(
-            "Analyse a kidney image first to generate "
-            "a report."
+            "Please complete a scan analysis first."
         )
 
-# ==========================================
+# ==================================================
 # 12. PATIENT HISTORY
-# ==========================================
+# ==================================================
 
 elif page == "Patient History":
 
-    st.header("🗂️ Patient Scan History")
+    st.markdown(
+        '<div class="section-title">🗂️ Patient Scan History</div>',
+        unsafe_allow_html=True
+    )
 
     st.info(
-        "Records are stored only in the current "
-        "Streamlit session. They are not permanent."
+        "Records are stored in the current session only. "
+        "They are not permanent patient records."
     )
 
     if st.session_state.history:
 
-        history_data = []
+        for i, record in enumerate(
+            reversed(st.session_state.history),
+            start=1
+        ):
 
-        for record in st.session_state.history:
+            with st.expander(
+                f"Scan {i} – {record['Prediction']}"
+            ):
 
-            history_data.append({
-                "Date": record["Date"],
-                "Image": record["Image"],
-                "Prediction": record["Prediction"],
-                "Confidence": record["Confidence"]
-            })
+                st.write("Date:", record["Date"])
+                st.write("Image:", record["Image"])
 
-        df = pd.DataFrame(history_data)
+                st.write(
+                    "Confidence:",
+                    f"{record['Confidence']:.2f}%"
+                )
 
-        st.dataframe(
-            df,
-            use_container_width=True
-        )
+                for name, score in record["Scores"].items():
 
-        csv_data = df.to_csv(
-            index=False
-        ).encode("utf-8")
-
-        st.download_button(
-            "Download History CSV",
-            data=csv_data,
-            file_name="kidney_scan_history.csv",
-            mime="text/csv"
-        )
+                    st.write(
+                        f"{name}: {score:.2f}%"
+                    )
 
         if st.button("Clear Session History"):
 
@@ -565,57 +762,48 @@ elif page == "Patient History":
 
     else:
 
-        st.info("No scan records available yet.")
+        st.info("No scan history available.")
 
-# ==========================================
+# ==================================================
 # 13. HOSPITAL DIRECTORY
-# ==========================================
+# ==================================================
 
 elif page == "Hospital Directory":
 
-    st.header("🏥 Hospital & Doctor Directory")
+    st.markdown(
+        '<div class="section-title">🏥 Hospital Directory</div>',
+        unsafe_allow_html=True
+    )
 
     st.write(
-        "Add verified hospital and doctor information "
-        "to create your directory."
+        "Add verified hospital and doctor details."
     )
 
     with st.form("hospital_form"):
 
-        hospital_name = st.text_input(
-            "Hospital Name"
+        name = st.text_input("Hospital Name")
+        doctor = st.text_input("Doctor Name")
+        location = st.text_input("City / Location")
+        contact = st.text_input("Contact Number")
+        website = st.text_input("Official Website URL")
+
+        submit = st.form_submit_button(
+            "Add Hospital"
         )
 
-        doctor_name = st.text_input(
-            "Doctor Name"
-        )
+        if submit:
 
-        location = st.text_input(
-            "City / Location"
-        )
+            if name and location:
 
-        contact = st.text_input(
-            "Contact Information"
-        )
-
-        add_hospital = st.form_submit_button(
-            "Add Directory Entry"
-        )
-
-        if add_hospital:
-
-            if hospital_name and location:
-
-                st.session_state.hospital_list.append({
-                    "Hospital": hospital_name,
-                    "Doctor": doctor_name,
+                st.session_state.hospitals.append({
+                    "Hospital": name,
+                    "Doctor": doctor,
                     "Location": location,
-                    "Contact": contact
+                    "Contact": contact,
+                    "Website": website
                 })
 
-                st.success(
-                    "Directory entry added."
-                )
+                st.success("Hospital entry added.")
 
             else:
 
@@ -625,13 +813,11 @@ elif page == "Hospital Directory":
 
     st.divider()
 
-    for hospital in st.session_state.hospital_list:
+    for hospital in st.session_state.hospitals:
 
         with st.container(border=True):
 
-            st.subheader(
-                hospital["Hospital"]
-            )
+            st.subheader("🏥 " + hospital["Hospital"])
 
             st.write(
                 "Doctor:",
@@ -648,48 +834,67 @@ elif page == "Hospital Directory":
                 hospital["Contact"] or "Not provided"
             )
 
-    if not st.session_state.hospital_list:
+            if hospital["Website"].startswith("https://"):
+
+                st.link_button(
+                    "Visit Official Website",
+                    hospital["Website"]
+                )
+
+    if not st.session_state.hospitals:
 
         st.info(
-            "No hospital entries yet. Add verified details above."
+            "No hospital details added yet."
         )
 
     st.caption(
-        "Please independently verify hospital and doctor "
-        "details before contacting or visiting."
+        "Verify all contact details before relying on them."
     )
 
-# ==========================================
+# ==================================================
 # 14. ABOUT
-# ==========================================
+# ==================================================
 
 elif page == "About":
 
-    st.header("ℹ️ About KidneyCare AI")
+    st.markdown(
+        '<div class="section-title">ℹ️ About KidneyCare AI</div>',
+        unsafe_allow_html=True
+    )
 
     st.write("""
-    KidneyCare AI is an educational prototype that combines:
+    KidneyCare AI combines artificial intelligence,
+    medical education and image classification.
 
-    - TensorFlow kidney image classification
-    - Groq-powered RAG medical knowledge chatbot
-    - Kidney education videos
-    - Educational PDF reports
-    - General diet information
-    - Session-based scan history
-    - Hospital and doctor directory
+    Technologies:
+    - Streamlit
+    - TensorFlow / Keras
+    - Hugging Face
+    - Groq API
+    - FAISS
+    - Sentence Transformers
     """)
 
     st.warning(
-        "This project is not a substitute for medical "
-        "diagnosis, professional advice or treatment."
+        "This application is an educational prototype, "
+        "not a clinical diagnostic or treatment system."
     )
 
-# ==========================================
+# ==================================================
 # 15. FOOTER
-# ==========================================
+# ==================================================
 
 st.divider()
 
-st.caption(
-    "© 2026 KidneyCare AI | AI Healthcare Education Project"
+st.markdown(
+    """
+    <center>
+    <p style="color:#7895a9;">
+    🩺 KidneyCare AI | Intelligent Healthcare Education
+    <br>
+    Educational prototype – Not a substitute for medical care
+    </p>
+    </center>
+    """,
+    unsafe_allow_html=True
 )
