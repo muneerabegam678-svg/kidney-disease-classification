@@ -1857,56 +1857,6 @@ def generate_medical_report():
 
 
 
-def send_report_email(receiver_email, pdf_buffer):
-
-    import requests
-
-    api_key = st.secrets.get("RESEND_API_KEY")
-    sender_email = st.secrets.get("SENDER_EMAIL")
-
-    if not api_key or not sender_email:
-        raise ValueError(
-            "RESEND_API_KEY or SENDER_EMAIL missing in Secrets."
-        )
-
-    payload = {
-        "from": sender_email,
-        "to": [receiver_email],
-        "subject": "Your KidneyCare AI Patient Report",
-        "text": (
-            "Hello,\n\n"
-            "Your KidneyCare AI patient report is attached.\n\n"
-            "This is an educational AI report, "
-            "not a confirmed medical diagnosis.\n\n"
-            "Thank you,\nKidneyCare AI"
-        ),
-        "attachments": [
-            {
-                "filename": "KidneyCare_AI_Report.pdf",
-                "content": __import__("base64").b64encode(
-                    pdf_buffer.getvalue()
-                ).decode("utf-8")
-            }
-        ]
-    }
-
-    response = requests.post(
-        "https://api.resend.com/emails",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json"
-        },
-        json=payload,
-        timeout=30
-    )
-
-    if response.status_code not in (200, 201):
-        raise Exception(
-            f"Email API error {response.status_code}: "
-            f"{response.text}"
-        )
-
-    return response.json()
 
 
 # =====================================================
