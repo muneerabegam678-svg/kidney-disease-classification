@@ -11,7 +11,6 @@ from supabase import create_client
 def get_supabase():
 
     try:
-        # Reuse the same client during this user's session
         if "supabase_client" not in st.session_state:
 
             url = st.secrets["SUPABASE_URL"]
@@ -28,6 +27,23 @@ def get_supabase():
         raise RuntimeError(
             f"Supabase connection failed: {e}"
         )
+
+
+# ==========================================
+# SAFE RESPONSE DATA
+# ==========================================
+
+def get_response_data(response):
+
+    if response is None:
+        return []
+
+    data = getattr(response, "data", None)
+
+    if data is None:
+        return []
+
+    return data
 
 
 # ==========================================
@@ -64,19 +80,32 @@ def login_patient(email, password):
         "password": password
     })
 
-    # Confirm that an authenticated session exists
+    if response.user is None:
+        raise ValueError("Login failed. Please check your credentials.")
+
     if response.session:
+
         client.auth.set_session(
             response.session.access_token,
             response.session.refresh_token
         )
 
-        st.session_state["patient_user_id"] = (
+        st.session_state["user_id"] = str(
+            response.user.id
+        )
+
+        st.session_state["patient_user_id"] = str(
             response.user.id
         )
 
         st.session_state["patient_email"] = (
             response.user.email
+        )
+
+        metadata = response.user.user_metadata or {}
+
+        st.session_state["patient_name"] = (
+            metadata.get("full_name", "Patient")
         )
 
     return response
@@ -94,13 +123,18 @@ def logout_patient(client=None):
     try:
         client.auth.sign_out()
     finally:
-        st.session_state.pop("patient_user_id", None)
-        st.session_state.pop("patient_email", None)
-        st.session_state.pop("supabase_client", None)
+        for key in [
+            "user_id",
+            "patient_user_id",
+            "patient_email",
+            "patient_name",
+            "supabase_client"
+        ]:
+            st.session_state.pop(key, None)
 
 
 # ==========================================
-# GET LOGGED-IN USER
+# GET CURRENT USER
 # ==========================================
 
 def get_current_user(client=None):
@@ -110,7 +144,7 @@ def get_current_user(client=None):
 
     response = client.auth.get_user()
 
-    return response.user
+    return getattr(response, "user", None)
 
 
 # ==========================================
@@ -120,7 +154,7 @@ def get_current_user(client=None):
 def save_patient_profile(client, user_id, data):
 
     patient_data = {
-        "user_id": user_id,
+        "user_id": str(user_id),
         "patient_id": data.get(
             "patient_id",
             "KCAI-" + uuid.uuid4().hex[:8].upper()
@@ -132,15 +166,9 @@ def save_patient_profile(client, user_id, data):
         "email": data.get("email"),
         "phone": data.get("phone"),
         "city": data.get("city"),
-        "emergency_contact": data.get(
-            "emergency_contact"
-        ),
-        "profile_photo_path": data.get(
-            "profile_photo_path"
-        ),
-        "medical_history": data.get(
-            "medical_history", {}
-        )
+        "emergency_contact": data.get("emergency_contact"),
+        "profile_photo_path": data.get("profile_photo_path"),
+        "medical_history": data.get("medical_history", {})
     }
 
     response = (
@@ -152,7 +180,7 @@ def save_patient_profile(client, user_id, data):
         .execute()
     )
 
-    return response.data
+    return get_response_data(response)
 
 
 # ==========================================
@@ -164,12 +192,17 @@ def get_patient_profile(client, user_id):
     response = (
         client.table("patients")
         .select("*")
-        .eq("user_id", user_id)
-        .maybe_single()
+        .eq("user_id", str(user_id))
+        .limit(1)
         .execute()
     )
 
-    return response.data
+    records = get_response_data(response)
+
+    if records:
+        return records[0]
+
+    return None
 
 
 # ==========================================
@@ -186,7 +219,7 @@ def save_scan_record(
 ):
 
     scan_data = {
-        "user_id": user_id,
+        "user_id": str(user_id),
         "filename": filename,
         "prediction": prediction,
         "confidence": float(confidence),
@@ -199,7 +232,7 @@ def save_scan_record(
         .execute()
     )
 
-    return response.data
+    return get_response_data(response)
 
 
 # ==========================================
@@ -211,12 +244,12 @@ def get_scan_history(client, user_id):
     response = (
         client.table("scan_records")
         .select("*")
-        .eq("user_id", user_id)
+        .eq("user_id", str(user_id))
         .order("created_at", desc=True)
         .execute()
     )
 
-    return response.data
+    return get_response_data(response)
 
 
 # ==========================================
@@ -226,7 +259,7 @@ def get_scan_history(client, user_id):
 def save_appointment(client, user_id, data):
 
     appointment_data = {
-        "user_id": user_id,
+        "user_id": str(user_id),
         "hospital_name": data["hospital_name"],
         "doctor_name": data.get("doctor_name"),
         "requested_date": data.get("requested_date"),
@@ -240,7 +273,7 @@ def save_appointment(client, user_id, data):
         .execute()
     )
 
-    return response.data
+    return get_response_data(response)
 
 
 # ==========================================
@@ -252,9 +285,9 @@ def get_appointments(client, user_id):
     response = (
         client.table("appointment_requests")
         .select("*")
-        .eq("user_id", user_id)
+        .eq("user_id", str(user_id))
         .order("created_at", desc=True)
         .execute()
     )
 
-    return response.data
+    return get_response_data(response)
