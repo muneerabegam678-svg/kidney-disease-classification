@@ -1,6 +1,6 @@
-
-tensorflow
+faiss-cpu
+groq
+pypdf
+sentence-transformers
 numpy
-pillow
 gradio
-h5py
