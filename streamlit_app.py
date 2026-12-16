@@ -1851,10 +1851,6 @@ def generate_medical_report():
     return buffer
 
 
-# =====================================================
-# 28. EMAIL PDF REPORT
-# =====================================================
-
 
 
 
@@ -1863,13 +1859,14 @@ def generate_medical_report():
 # 29. FINAL MEDICAL REPORT PAGE
 # =====================================================
 
+
 def render_medical_reports():
 
     st.title("📄 Final Patient Medical Report")
 
     st.write(
-        "Your personal information, medical history, "
-        "scan records and appointment details are combined here."
+        "Your personal details, medical history, "
+        "kidney scan results and appointment details."
     )
 
     profile = get_patient_profile() or {}
@@ -1887,7 +1884,7 @@ def render_medical_reports():
     )
 
     st.write(
-        "**High Blood Pressure:** "
+        "**Blood Pressure:** "
         + ("Yes" if profile.get("has_blood_pressure") else "No / Not reported")
     )
 
@@ -1898,12 +1895,7 @@ def render_medical_reports():
 
     st.divider()
 
-    st.subheader("Download Your PDF")
-
-    receiver_email = st.text_input(
-        "Patient Email Address",
-        placeholder="patient@gmail.com"
-    )
+    st.subheader("Download Complete PDF Report")
 
     try:
 
@@ -1917,41 +1909,10 @@ def render_medical_reports():
             use_container_width=True
         )
 
-        if st.button(
-            "📧 Send PDF to Email",
-            use_container_width=True
-        ):
-
-            if not receiver_email.strip():
-
-                st.warning(
-                    "Please enter the patient email address."
-                )
-
-            else:
-
-                try:
-
-                    send_report_email(
-                        receiver_email.strip(),
-                        pdf_file
-                    )
-
-                    st.success(
-                        "PDF report sent successfully to "
-                        + receiver_email
-                    )
-
-                except Exception as e:
-
-                    st.error(
-                        f"Email sending failed: {e}"
-                    )
-
     except Exception as e:
 
         st.error(
-            f"Report generation error: {e}"
+            f"Report generation failed: {e}"
         )
 
 # =====================================================
