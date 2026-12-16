@@ -1,181 +1,198 @@
 
-import os
-import pickle
-import tempfile
-import numpy as np
 import streamlit as st
-import tensorflow as tf
-import faiss
-
+import os
+import pandas as pd
+from datetime import datetime
 from PIL import Image
-from groq import Groq
-from sentence_transformers import SentenceTransformer
-from huggingface_hub import hf_hub_download
 
-# ---------------- PAGE CONFIG ----------------
+from kidney_utils import (
+    load_kidney_model,
+    predict_kidney_image,
+    load_rag_resources,
+    ask_kidney_ai,
+    generate_kidney_report
+)
+
+# ==========================================
+# 1. PAGE CONFIGURATION
+# ==========================================
 
 st.set_page_config(
     page_title="KidneyCare AI",
     page_icon="🩺",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# ---------------- SETTINGS ----------------
+# ==========================================
+# 2. SESSION STATE
+# ==========================================
 
-st.title("🩺 KidneyCare AI")
-st.caption("AI-powered Kidney Image Analysis and Medical Knowledge Assistant")
+if "history" not in st.session_state:
+    st.session_state.history = []
 
-REPO_ID = "MuneeraBegam/kidney-disease-classification"
-MODEL_FILE = "kidney_model.h5"
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
-RAG_FOLDER = "rag-kidneycare"
-INDEX_PATH = os.path.join(RAG_FOLDER, "kidneycare_faiss.index")
-CHUNKS_PATH = os.path.join(RAG_FOLDER, "kidneycare_chunks.pkl")
+if "videos" not in st.session_state:
+    st.session_state.videos = []
 
-CLASS_NAMES = ["Cyst", "Normal", "Stone", "Tumor"]
+if "hospital_list" not in st.session_state:
+    st.session_state.hospital_list = []
 
-# ---------------- LOAD RESOURCES ----------------
+# ==========================================
+# 3. CUSTOM STYLE
+# ==========================================
 
-@st.cache_resource
-def load_kidney_model():
-    model_path = hf_hub_download(
-        repo_id=REPO_ID,
-        filename=MODEL_FILE
-    )
-    return tf.keras.models.load_model(
-        model_path,
-        compile=False
-    )
+st.markdown("""
+<style>
+.main {
+    background-color: #f5f8fc;
+}
+[data-testid="stSidebar"] {
+    background-color: #10243a;
+}
+[data-testid="stSidebar"] * {
+    color: white;
+}
+.main-title {
+    font-size: 38px;
+    font-weight: bold;
+    color: #176b87;
+}
+.subtitle {
+    color: #657b91;
+    font-size: 16px;
+}
+div[data-testid="stMetric"] {
+    background-color: #eaf3fa;
+    padding: 15px;
+    border-radius: 12px;
+}
+</style>
+""", unsafe_allow_html=True)
 
-@st.cache_resource
-def load_rag_resources():
-    index = faiss.read_index(INDEX_PATH)
+# ==========================================
+# 4. HEADER
+# ==========================================
 
-    with open(CHUNKS_PATH, "rb") as f:
-        chunks = pickle.load(f)
+st.markdown(
+    '<div class="main-title">🩺 KidneyCare AI</div>',
+    unsafe_allow_html=True
+)
 
-    if isinstance(chunks, dict):
-        chunks = chunks.get("chunks", chunks.get("texts", []))
+st.markdown(
+    '<div class="subtitle">AI-powered Kidney Health Education and Image Analysis</div>',
+    unsafe_allow_html=True
+)
 
-    encoder = SentenceTransformer("all-MiniLM-L6-v2")
+st.divider()
 
-    return index, chunks, encoder
-
-# ---------------- GROQ CLIENT ----------------
-
-def get_groq_client():
-    api_key = st.secrets.get(
-        "GROQ_API_KEY",
-        os.getenv("GROQ_API_KEY")
-    )
-
-    if not api_key:
-        raise ValueError("GROQ_API_KEY is missing.")
-
-    return Groq(api_key=api_key)
-
-# ---------------- RAG RETRIEVAL ----------------
-
-def retrieve_context(question, index, chunks, encoder):
-    query_embedding = encoder.encode(
-        [question],
-        normalize_embeddings=True
-    ).astype("float32")
-
-    scores, indices = index.search(query_embedding, 3)
-
-    results = []
-
-    for idx in indices[0]:
-        if 0 <= idx < len(chunks):
-            results.append(str(chunks[idx]))
-
-    return "\n\n".join(results)
-
-# ---------------- GROQ ANSWER ----------------
-
-def ask_rag(question, index, chunks, encoder):
-    context = retrieve_context(
-        question, index, chunks, encoder
-    )
-
-    client = get_groq_client()
-
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You are KidneyCare AI, an educational "
-                    "kidney health assistant. Answer using "
-                    "only the supplied document context. "
-                    "If the answer is not available in the "
-                    "context, clearly say so. Do not diagnose "
-                    "or prescribe medicines."
-                )
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Document context:\n{context}\n\n"
-                    f"Question: {question}"
-                )
-            }
-        ],
-        temperature=0.2
-    )
-
-    return response.choices[0].message.content
-
-# ---------------- SIDEBAR ----------------
+# ==========================================
+# 5. SIDEBAR NAVIGATION
+# ==========================================
 
 page = st.sidebar.radio(
     "Navigation",
     [
-        "Home",
+        "Home Dashboard",
         "Kidney Image Analysis",
-        "AI Medical Chatbot"
+        "AI Medical Chatbot",
+        "Kidney Education Videos",
+        "Diet Assistant",
+        "PDF Medical Reports",
+        "Patient History",
+        "Hospital Directory",
+        "About"
     ]
 )
 
-# ---------------- HOME ----------------
+st.sidebar.divider()
+st.sidebar.caption("KidneyCare AI | Educational Prototype")
 
-if page == "Home":
-    st.header("Welcome to KidneyCare AI")
+# ==========================================
+# 6. HOME DASHBOARD
+# ==========================================
+
+if page == "Home Dashboard":
+
+    st.header("Welcome to KidneyCare AI 👋")
+
+    st.write(
+        "Your AI-powered educational assistant "
+        "for kidney health information."
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric(
+            "Scan Records",
+            len(st.session_state.history)
+        )
+
+    with col2:
+        st.metric(
+            "Chat Messages",
+            len(st.session_state.messages)
+        )
+
+    with col3:
+        st.metric(
+            "Video Library",
+            len(st.session_state.videos)
+        )
+
+    st.subheader("Explore KidneyCare AI")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        st.info("🧠 Kidney Image Classification")
+        st.info("🔬 Kidney Image Analysis")
         st.write(
-            "Analyse an uploaded kidney image "
-            "using the trained classification model."
+            "Upload a kidney image and view "
+            "the trained model prediction."
+        )
+
+        st.info("💬 Groq AI Chatbot")
+        st.write(
+            "Ask kidney-related questions in "
+            "Tamil or English."
         )
 
     with col2:
-        st.info("💬 Groq + RAG Medical Chatbot")
+        st.info("🎬 Education Videos")
         st.write(
-            "Ask kidney-related questions using "
-            "the uploaded medical knowledge PDF."
+            "Learn about kidney functions, "
+            "stones and prevention."
+        )
+
+        st.info("📄 Medical Reports")
+        st.write(
+            "Generate and download an educational "
+            "image-analysis report."
         )
 
     st.warning(
-        "Educational prototype only. "
-        "Results are not a medical diagnosis."
+        "This application is an educational prototype. "
+        "AI predictions are not medical diagnoses."
     )
 
-# ---------------- IMAGE ANALYSIS ----------------
+# ==========================================
+# 7. KIDNEY IMAGE ANALYSIS
+# ==========================================
 
 elif page == "Kidney Image Analysis":
-    st.header("Kidney Image Analysis")
+
+    st.header("🔬 Kidney Image Analysis")
 
     uploaded_file = st.file_uploader(
-        "Upload Kidney Image",
+        "Upload Kidney Scan Image",
         type=["jpg", "jpeg", "png"]
     )
 
     if uploaded_file:
+
         image = Image.open(uploaded_file).convert("RGB")
 
         st.image(
@@ -184,111 +201,495 @@ elif page == "Kidney Image Analysis":
             width=350
         )
 
-        if st.button("Analyse Image"):
+        if st.button("Analyse Kidney Image"):
+
             try:
-                with st.spinner("Analysing image..."):
+                with st.spinner("Loading AI model..."):
+
                     model = load_kidney_model()
 
-                    resized = image.resize((224, 224))
-                    image_array = np.array(
-                        resized, dtype=np.float32
-                    ) / 255.0
-
-                    image_array = np.expand_dims(
-                        image_array, axis=0
+                    predicted_class, confidence, scores = (
+                        predict_kidney_image(image, model)
                     )
 
-                    predictions = model.predict(
-                        image_array, verbose=0
-                    )[0]
+                st.success("Image analysis completed!")
 
-                    if len(predictions) != len(CLASS_NAMES):
-                        raise ValueError(
-                            "Model output does not match "
-                            "the four expected classes."
-                        )
+                col1, col2 = st.columns(2)
 
-                    predicted_index = int(
-                        np.argmax(predictions)
+                with col1:
+                    st.metric(
+                        "Predicted Class",
+                        predicted_class
                     )
 
-                    predicted_class = CLASS_NAMES[
-                        predicted_index
-                    ]
+                with col2:
+                    st.metric(
+                        "Model Confidence",
+                        f"{confidence:.2f}%"
+                    )
 
-                    confidence = float(
-                        predictions[predicted_index]
-                    ) * 100
+                st.subheader("Class-wise Scores")
 
-                st.success(
-                    f"Predicted Class: {predicted_class}"
-                )
+                for name, score in scores.items():
 
-                st.metric(
-                    "Model Confidence",
-                    f"{confidence:.2f}%"
-                )
-
-                st.subheader("Class Scores")
-
-                for name, score in zip(
-                    CLASS_NAMES, predictions
-                ):
                     st.write(
-                        f"{name}: {float(score) * 100:.2f}%"
+                        f"**{name}: {score:.2f}%**"
                     )
+
+                    st.progress(
+                        max(0.0, min(1.0, score / 100))
+                    )
+
+                record = {
+                    "Date": datetime.now().strftime(
+                        "%d-%m-%Y %H:%M"
+                    ),
+                    "Image": uploaded_file.name,
+                    "Prediction": predicted_class,
+                    "Confidence": round(confidence, 2),
+                    "Scores": scores
+                }
+
+                st.session_state.history.append(record)
+
+                st.session_state.latest_report = {
+                    "prediction": predicted_class,
+                    "confidence": confidence,
+                    "scores": scores
+                }
 
                 st.warning(
-                    "This is an AI model prediction, "
-                    "not a confirmed diagnosis. "
-                    "Consult a qualified doctor."
+                    "AI prediction only. This is not a "
+                    "confirmed diagnosis. Please consult "
+                    "a qualified medical professional."
                 )
 
             except Exception as e:
                 st.error(f"Image analysis error: {e}")
 
-# ---------------- CHATBOT ----------------
+# ==========================================
+# 8. GROQ + RAG CHATBOT
+# ==========================================
 
 elif page == "AI Medical Chatbot":
-    st.header("KidneyCare AI Chatbot")
-    st.write("Ask questions from the kidney medical knowledge base.")
 
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
+    st.header("💬 KidneyCare AI Chatbot")
+
+    language = st.selectbox(
+        "Select Response Language",
+        ["Tamil", "English"]
+    )
 
     for message in st.session_state.messages:
+
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
     question = st.chat_input(
-        "Ask a kidney-related question..."
+        "Ask your kidney-related question..."
     )
 
     if question:
-        st.session_state.messages.append(
-            {"role": "user", "content": question}
-        )
+
+        st.session_state.messages.append({
+            "role": "user",
+            "content": question
+        })
 
         with st.chat_message("user"):
             st.markdown(question)
 
         with st.chat_message("assistant"):
-            try:
-                with st.spinner("Searching medical knowledge..."):
-                    index, chunks, encoder = load_rag_resources()
 
-                    answer = ask_rag(
-                        question, index, chunks, encoder
+            try:
+
+                with st.spinner(
+                    "Searching medical knowledge..."
+                ):
+
+                    index, chunks, encoder = (
+                        load_rag_resources()
+                    )
+
+                    answer = ask_kidney_ai(
+                        question,
+                        index,
+                        chunks,
+                        encoder,
+                        language
                     )
 
                 st.markdown(answer)
 
-                st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": answer
-                    }
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": answer
+                })
+
+            except Exception as e:
+
+                st.error(f"Chatbot error: {e}")
+
+# ==========================================
+# 9. KIDNEY EDUCATION VIDEOS
+# ==========================================
+
+elif page == "Kidney Education Videos":
+
+    st.header("🎬 Kidney Education Center")
+
+    st.write(
+        "Add educational YouTube videos or video URLs "
+        "for kidney health learning."
+    )
+
+    with st.form("video_form"):
+
+        video_title = st.text_input(
+            "Video Title"
+        )
+
+        video_url = st.text_input(
+            "YouTube or MP4 Video URL"
+        )
+
+        add_video = st.form_submit_button(
+            "Add Video"
+        )
+
+        if add_video:
+
+            if video_title and video_url:
+
+                st.session_state.videos.append({
+                    "title": video_title,
+                    "url": video_url
+                })
+
+                st.success("Video added successfully!")
+
+            else:
+                st.warning("Enter both title and URL.")
+
+    st.divider()
+
+    st.subheader("Educational Video Library")
+
+    for video in st.session_state.videos:
+
+        st.subheader(video["title"])
+
+        st.video(video["url"])
+
+    if not st.session_state.videos:
+
+        st.info(
+            "No videos added yet. Add a video URL above."
+        )
+
+# ==========================================
+# 10. DIET ASSISTANT
+# ==========================================
+
+elif page == "Diet Assistant":
+
+    st.header("🥗 Kidney Diet Education Assistant")
+
+    st.write(
+        "General kidney nutrition education. "
+        "Individual dietary needs vary."
+    )
+
+    diet_topic = st.selectbox(
+        "Choose a topic",
+        [
+            "Kidney-friendly food information",
+            "Salt and sodium",
+            "Hydration",
+            "Protein information",
+            "Foods to discuss with a doctor"
+        ]
+    )
+
+    diet_information = {
+
+        "Kidney-friendly food information": """
+        Food choices depend on kidney function and blood tests.
+        Fresh, minimally processed foods can be useful choices.
+        Discuss your personal diet with a renal dietitian.
+        """,
+
+        "Salt and sodium": """
+        Excess sodium can contribute to high blood pressure
+        and fluid retention. Check food labels and discuss
+        an appropriate sodium limit with your clinician.
+        """,
+
+        "Hydration": """
+        Fluid needs vary between individuals.
+        Some kidney patients need fluid restrictions.
+        Follow your doctor's advice about daily fluid intake.
+        """,
+
+        "Protein information": """
+        Protein requirements depend on kidney function,
+        treatment and nutritional status. Avoid changing
+        protein intake without professional guidance.
+        """,
+
+        "Foods to discuss with a doctor": """
+        Potassium and phosphorus restrictions depend on
+        laboratory results and kidney function.
+        Ask your renal dietitian which foods suit you.
+        """
+    }
+
+    st.info(diet_information[diet_topic])
+
+    st.warning(
+        "This is general educational information, "
+        "not a personalized meal plan or treatment."
+    )
+
+# ==========================================
+# 11. PDF MEDICAL REPORTS
+# ==========================================
+
+elif page == "PDF Medical Reports":
+
+    st.header("📄 KidneyCare AI PDF Reports")
+
+    if "latest_report" in st.session_state:
+
+        report = st.session_state.latest_report
+
+        st.subheader("Latest Image Analysis")
+
+        st.write(
+            "Prediction:",
+            report["prediction"]
+        )
+
+        st.write(
+            "Confidence:",
+            f"{report['confidence']:.2f}%"
+        )
+
+        for name, score in report["scores"].items():
+
+            st.write(
+                f"{name}: {score:.2f}%"
+            )
+
+        if st.button("Generate PDF Report"):
+
+            try:
+
+                path = generate_kidney_report(
+                    report["prediction"],
+                    report["confidence"],
+                    report["scores"]
+                )
+
+                with open(path, "rb") as file:
+
+                    pdf_data = file.read()
+
+                st.download_button(
+                    "⬇️ Download PDF Report",
+                    data=pdf_data,
+                    file_name="KidneyCare_AI_Report.pdf",
+                    mime="application/pdf"
                 )
 
             except Exception as e:
-                st.error(f"Chatbot error: {e}")
+
+                st.error(f"PDF generation error: {e}")
+
+    else:
+
+        st.info(
+            "Analyse a kidney image first to generate "
+            "a report."
+        )
+
+# ==========================================
+# 12. PATIENT HISTORY
+# ==========================================
+
+elif page == "Patient History":
+
+    st.header("🗂️ Patient Scan History")
+
+    st.info(
+        "Records are stored only in the current "
+        "Streamlit session. They are not permanent."
+    )
+
+    if st.session_state.history:
+
+        history_data = []
+
+        for record in st.session_state.history:
+
+            history_data.append({
+                "Date": record["Date"],
+                "Image": record["Image"],
+                "Prediction": record["Prediction"],
+                "Confidence": record["Confidence"]
+            })
+
+        df = pd.DataFrame(history_data)
+
+        st.dataframe(
+            df,
+            use_container_width=True
+        )
+
+        csv_data = df.to_csv(
+            index=False
+        ).encode("utf-8")
+
+        st.download_button(
+            "Download History CSV",
+            data=csv_data,
+            file_name="kidney_scan_history.csv",
+            mime="text/csv"
+        )
+
+        if st.button("Clear Session History"):
+
+            st.session_state.history = []
+
+            st.success("History cleared.")
+
+    else:
+
+        st.info("No scan records available yet.")
+
+# ==========================================
+# 13. HOSPITAL DIRECTORY
+# ==========================================
+
+elif page == "Hospital Directory":
+
+    st.header("🏥 Hospital & Doctor Directory")
+
+    st.write(
+        "Add verified hospital and doctor information "
+        "to create your directory."
+    )
+
+    with st.form("hospital_form"):
+
+        hospital_name = st.text_input(
+            "Hospital Name"
+        )
+
+        doctor_name = st.text_input(
+            "Doctor Name"
+        )
+
+        location = st.text_input(
+            "City / Location"
+        )
+
+        contact = st.text_input(
+            "Contact Information"
+        )
+
+        add_hospital = st.form_submit_button(
+            "Add Directory Entry"
+        )
+
+        if add_hospital:
+
+            if hospital_name and location:
+
+                st.session_state.hospital_list.append({
+                    "Hospital": hospital_name,
+                    "Doctor": doctor_name,
+                    "Location": location,
+                    "Contact": contact
+                })
+
+                st.success(
+                    "Directory entry added."
+                )
+
+            else:
+
+                st.warning(
+                    "Hospital name and location are required."
+                )
+
+    st.divider()
+
+    for hospital in st.session_state.hospital_list:
+
+        with st.container(border=True):
+
+            st.subheader(
+                hospital["Hospital"]
+            )
+
+            st.write(
+                "Doctor:",
+                hospital["Doctor"] or "Not provided"
+            )
+
+            st.write(
+                "Location:",
+                hospital["Location"]
+            )
+
+            st.write(
+                "Contact:",
+                hospital["Contact"] or "Not provided"
+            )
+
+    if not st.session_state.hospital_list:
+
+        st.info(
+            "No hospital entries yet. Add verified details above."
+        )
+
+    st.caption(
+        "Please independently verify hospital and doctor "
+        "details before contacting or visiting."
+    )
+
+# ==========================================
+# 14. ABOUT
+# ==========================================
+
+elif page == "About":
+
+    st.header("ℹ️ About KidneyCare AI")
+
+    st.write("""
+    KidneyCare AI is an educational prototype that combines:
+
+    - TensorFlow kidney image classification
+    - Groq-powered RAG medical knowledge chatbot
+    - Kidney education videos
+    - Educational PDF reports
+    - General diet information
+    - Session-based scan history
+    - Hospital and doctor directory
+    """)
+
+    st.warning(
+        "This project is not a substitute for medical "
+        "diagnosis, professional advice or treatment."
+    )
+
+# ==========================================
+# 15. FOOTER
+# ==========================================
+
+st.divider()
+
+st.caption(
+    "© 2026 KidneyCare AI | AI Healthcare Education Project"
+)
