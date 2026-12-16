@@ -1228,33 +1228,24 @@ def render_diet_nutrition():
 
 def render_education_studio():
 
+
+
     st.title("🎬 Kidney Animation Studio")
 
     st.write(
-        "Learn about kidney functions, kidney stones "
-        "and kidney health through educational videos."
+        "Watch medical animations to understand "
+        "kidney functions and kidney diseases."
     )
 
     videos = {
-
-        "Kidney Function": {
-            "url": "https://www.youtube.com/watch?v=F7w5x0r0m2Y",
-            "description": "How kidneys filter blood and remove waste."
-        },
-
-        "Kidney Stones": {
-            "url": "https://www.youtube.com/watch?v=W0GpIMNTPYg",
-            "description": "How kidney stones form."
-        },
-
-        "Kidney Health": {
-            "url": "https://www.kidney.org/kidney-topics/patient-education-library-videos",
-            "description": "Kidney health educational video library."
+        "Kidney Stones - Medical Animation": {
+            "url": "https://medlineplus.gov/ency/videos/mov/200031_eng.mp4",
+            "description": "Animation explaining how kidney stones form."
         }
     }
 
     selected = st.selectbox(
-        "Choose Video Topic",
+        "Choose Animation Video",
         list(videos.keys())
     )
 
@@ -1262,30 +1253,41 @@ def render_education_studio():
 
     st.write(videos[selected]["description"])
 
-    video_url = videos[selected]["url"]
+    try:
 
-    if "youtube.com" in video_url:
-        st.video(video_url)
+        st.video(videos[selected]["url"])
 
-    else:
-        st.markdown(
-            f"[Open Educational Video Resource]({video_url})"
-        )
+    except Exception as e:
+
+        st.error(f"Video could not be loaded: {e}")
 
     st.divider()
 
-    st.subheader("More Learning Resources")
+    st.subheader("More Kidney Learning Videos")
 
     st.markdown("""
-    - [National Kidney Foundation](https://www.kidney.org/kidney-topics/patient-education-library-videos)
-    - [MedlinePlus Kidney Information](https://medlineplus.gov/kidneydiseases.html)
-    - [NHS Kidney Stones](https://www.nhs.uk/conditions/kidney-stones/)
+    **1. Kidney Function 101**
+
+    [Watch Kidney Function Video](https://www.youtube.com/watch?v=FN3MFhYPWWo)
+
+    **2. Kidney Stones Animation**
+
+    [Watch MedlinePlus Animation](https://medlineplus.gov/ency/anatomyvideos/000075.htm)
+
+    **3. NHS Kidney Stones Animation**
+
+    [Watch NHS Animation](https://www.nhs.uk/conditions/kidney-stones/)
+
+    **4. National Kidney Foundation Videos**
+
+    [Open Video Library](https://www.kidney.org/kidney-topics/patient-education-library-videos)
     """)
 
     st.info(
-        "Educational content only. Videos do not replace "
+        "Educational videos only. They do not replace "
         "professional medical advice."
     )
+
 
 # =====================================================
 # 23. PATIENT HISTORY
