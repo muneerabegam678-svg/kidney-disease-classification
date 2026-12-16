@@ -1856,65 +1856,57 @@ def generate_medical_report():
 # =====================================================
 
 
+
 def send_report_email(receiver_email, pdf_buffer):
 
-    sender_email = st.secrets.get("SENDER_EMAIL")
-    sender_password = st.secrets.get("SENDER_APP_PASSWORD")
+    import requests
 
-    if not sender_email or not sender_password:
+    api_key = st.secrets.get("RESEND_API_KEY")
+    sender_email = st.secrets.get("SENDER_EMAIL")
+
+    if not api_key or not sender_email:
         raise ValueError(
-            "Email settings missing in Streamlit Secrets."
+            "RESEND_API_KEY or SENDER_EMAIL missing in Secrets."
         )
 
-    message = EmailMessage()
+    payload = {
+        "from": sender_email,
+        "to": [receiver_email],
+        "subject": "Your KidneyCare AI Patient Report",
+        "text": (
+            "Hello,\n\n"
+            "Your KidneyCare AI patient report is attached.\n\n"
+            "This is an educational AI report, "
+            "not a confirmed medical diagnosis.\n\n"
+            "Thank you,\nKidneyCare AI"
+        ),
+        "attachments": [
+            {
+                "filename": "KidneyCare_AI_Report.pdf",
+                "content": __import__("base64").b64encode(
+                    pdf_buffer.getvalue()
+                ).decode("utf-8")
+            }
+        ]
+    }
 
-    message["Subject"] = "Your KidneyCare AI Patient Report"
-    message["From"] = sender_email
-    message["To"] = receiver_email
-
-    message.set_content("""
-Hello,
-
-Your KidneyCare AI patient report is attached.
-
-This report is an educational AI output,
-not a confirmed medical diagnosis.
-
-Please consult a qualified medical professional.
-
-Thank you,
-KidneyCare AI
-""")
-
-    message.add_attachment(
-        pdf_buffer.getvalue(),
-        maintype="application",
-        subtype="pdf",
-        filename="KidneyCare_AI_Report.pdf"
+    response = requests.post(
+        "https://api.resend.com/emails",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        json=payload,
+        timeout=30
     )
 
-    import ssl
-
-    context = ssl.create_default_context()
-
-    with smtplib.SMTP(
-        "smtp.gmail.com",
-        587,
-        timeout=30
-    ) as server:
-
-        server.ehlo()
-        server.starttls(context=context)
-        server.ehlo()
-
-        server.login(
-            sender_email,
-            sender_password
+    if response.status_code not in (200, 201):
+        raise Exception(
+            f"Email API error {response.status_code}: "
+            f"{response.text}"
         )
 
-        server.send_message(message)
-
-    return True
+    return response.json()
 
 
 # =====================================================
