@@ -37,69 +37,23 @@ st.set_page_config(
 # 2. CUSTOM DESIGN
 # =====================================================
 
-st.markdown("""
-<style>
-
-.stApp {
-    background: linear-gradient(135deg, #071725, #0D2235);
-    color: #F4F8FC;
-}
-
-section[data-testid="stSidebar"] {
-    background: #061522;
-    border-right: 1px solid #24445A;
-}
-
-h1, h2, h3 {
-    color: #40DCC5 !important;
-    font-weight: 800 !important;
-}
-
-p, label, span {
-    color: #E5EDF5;
-}
-
-div.stButton > button {
-    background: linear-gradient(90deg, #087F8C, #20BFA9);
-    color: white;
-    border: none;
-    border-radius: 12px;
-    padding: 10px 22px;
-    font-weight: bold;
-}
-
-div.stButton > button:hover {
-    background: #35DCC5;
-    color: #061522;
-    border: 1px solid white;
-}
-
-div[data-testid="stForm"] {
-    background: #102B40;
-    padding: 20px;
-    border-radius: 15px;
-    border: 1px solid #31546B;
-}
-
-.hero {
-    background: linear-gradient(120deg, #103B52, #075B63);
-    padding: 35px;
-    border-radius: 20px;
-    border: 1px solid #287E87;
-    margin-bottom: 25px;
-}
-
-.hero h1 {
-    color: #40DCC5 !important;
-}
-
-.small-note {
-    color: #A8C4D8;
-    font-size: 13px;
-}
-
-</style>
-""", unsafe_allow_html=True)
+st.markdown(
+    """
+    <div class="hero">
+        <h1 style="color:#40DCC5;">
+            🩺 KIDNEYCARE AI
+        </h1>
+        <h2>Smart Kidney Health Support</h2>
+        <p>
+            Sethu Institute of Technology
+        </p>
+        <p>
+            Department of Artificial Intelligence and Data Science
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
 
 # =====================================================
