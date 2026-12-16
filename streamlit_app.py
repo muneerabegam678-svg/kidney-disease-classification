@@ -1855,16 +1855,13 @@ def generate_medical_report():
 # 28. EMAIL PDF REPORT
 # =====================================================
 
+
 def send_report_email(receiver_email, pdf_buffer):
 
     sender_email = st.secrets.get("SENDER_EMAIL")
-
-    sender_password = st.secrets.get(
-        "SENDER_APP_PASSWORD"
-    )
+    sender_password = st.secrets.get("SENDER_APP_PASSWORD")
 
     if not sender_email or not sender_password:
-
         raise ValueError(
             "Email settings missing in Streamlit Secrets."
         )
@@ -1872,9 +1869,7 @@ def send_report_email(receiver_email, pdf_buffer):
     message = EmailMessage()
 
     message["Subject"] = "Your KidneyCare AI Patient Report"
-
     message["From"] = sender_email
-
     message["To"] = receiver_email
 
     message.set_content("""
@@ -1882,10 +1877,8 @@ Hello,
 
 Your KidneyCare AI patient report is attached.
 
-This report includes the patient information and
-AI model results recorded in the application.
-
-The AI result is not a confirmed medical diagnosis.
+This report is an educational AI output,
+not a confirmed medical diagnosis.
 
 Please consult a qualified medical professional.
 
@@ -1900,10 +1893,19 @@ KidneyCare AI
         filename="KidneyCare_AI_Report.pdf"
     )
 
-    with smtplib.SMTP_SSL(
+    import ssl
+
+    context = ssl.create_default_context()
+
+    with smtplib.SMTP(
         "smtp.gmail.com",
-        465
+        587,
+        timeout=30
     ) as server:
+
+        server.ehlo()
+        server.starttls(context=context)
+        server.ehlo()
 
         server.login(
             sender_email,
@@ -1911,6 +1913,8 @@ KidneyCare AI
         )
 
         server.send_message(message)
+
+    return True
 
 
 # =====================================================
